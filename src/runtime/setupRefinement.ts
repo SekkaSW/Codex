@@ -26,12 +26,12 @@ export interface Refinement extends RefinementPoint {
     disable?: 'intelligence' | 'trailmarks';
 }
 export const broadSections = { identity: 'Group & Permissions', 'rank-list': 'Ranks & Progression', 'duty-list': 'Duties & Assignments', features: 'Optional Features', 'command-channel': 'Channels', review: 'Review' };
-export const featureDescriptions = { briefings: 'Briefings — A place to provide briefings for missions, contracts, or optional assignments.', patrols: 'Patrol — Suggests routes through eligible Trailmarks. A suggestion does not create an assignment.', supply: 'Supply — A place to organize supply contracts.', atlas: 'Atlas — A resource used to keep track of important locations through a third-party interactive map. Atlas locations must be added and maintained manually by authorized members.' };
+export const featureDescriptions = { briefings: 'Briefings — A place to provide briefings for missions, contracts, or optional assignments.', patrols: 'Patrol — Suggests routes through eligible Trailmarks and requires Trailmarks to be enabled. A suggestion does not create an assignment.', supply: 'Supply — A place to organize supply contracts.' };
 const editAreas: Record<string, Array<[
     string,
     string
 ]>> = { identity: [['identity', 'Group name'], ['namespace', 'Command'], ['permissions', 'Permissions']], 'rank-list': [['rank-list', 'Ranks'], ['branches', 'Progression']], 'duty-list': [['duty-list', 'Duties'], ['groups', 'Assignment Groups']], 'command-channel': [['command-channel', 'Commands'], ['log-channel', 'Admin logs'], ['core', 'Core category'], ['organization', 'Organization category'], ['intelligence', 'Intelligence'], ['trailmarks', 'Trailmarks'], ['marker', 'Private reports']] };
-const featureNames = { briefings: 'Briefings', patrols: 'Patrol', supply: 'Supply', atlas: 'Atlas' } as const;
+const featureNames = { briefings: 'Briefings', patrols: 'Patrol', supply: 'Supply' } as const;
 const row = (...components: any[]) => ({ type: 1, components });
 export function parseSetupList(value: string): string[] {
     if (value.length > 1800)
@@ -44,7 +44,7 @@ export function parseSetupList(value: string): string[] {
 export function beginRefinement(d: StoredSetupDraft, editing: boolean) { d.editor ??= { section: 'identity', page: 0 }; delete d.editor.conversation; delete d.editor.selected; d.editor.section = 'identity'; d.stage = 'identity'; if (d.messageConversation) delete d.messageConversation.textPrompt; if (editing && d.config.modules) {
     d.config.modules.intelligence ??= true;
     d.config.modules.trailmarks ??= true;
-} d.editor.refinement = { step: editing ? 'sections' : 'identity', page: 0, index: 0, queue: [], visited: [], history: [], editing }; }
+} else if (d.config.modules) { d.config.modules.trailmarks ??= false; } d.editor.refinement = { step: editing ? 'sections' : 'identity', page: 0, index: 0, queue: [], visited: [], history: [], editing }; }
 const f = (d: StoredSetupDraft) => d.editor!.refinement!;
 function move(d: StoredSetupDraft, step: string, notice?: string) { const g = f(d), { history, editing, notice: old, ...point } = g; history.push(structuredClone(point)); g.history = history.slice(-100); g.step = step; g.page = 0; if (notice)
     g.notice = notice;
@@ -52,7 +52,7 @@ else
     delete g.notice; d.stage = step === 'review' ? 'preview' : 'identity'; d.editor!.section = step === 'review' ? 'preview' : 'identity'; }
 export const refinementTextSteps = ['identity', 'namespace', 'rank-list', 'duty-list', 'group-name', 'entry-list', 'branch-name', 'marker', 'channel-name', 'category-list'];
 export function setupTextLimit(d: StoredSetupDraft) { return d.editor?.refinement && ['rank-list', 'duty-list', 'entry-list', 'category-list'].includes(f(d).step) ? 1800 : 100; }
-function categorySpecs(d: StoredSetupDraft, category: string): ResourceSpec[] { return desiredResources({ ...d.config.modules!, intelligence: true, trailmarks: true }).filter(x => x.parent === category && !['ATLAS', 'DISPATCH_DESK'].includes(x.key)).map(x => d.organization!.additionalResources.find(r => r.key === x.key) ?? x); }
+function categorySpecs(d: StoredSetupDraft, category: string): ResourceSpec[] { return desiredResources({ ...d.config.modules!, intelligence: true, trailmarks: true }).filter(x => x.parent === category && x.key !== 'DISPATCH_DESK').map(x => d.organization!.additionalResources.find(r => r.key === x.key) ?? x); }
 export function refinementText(d: StoredSetupDraft): string | undefined {
     const g = f(d), c = d.organization!;
     switch (g.step) {
@@ -83,7 +83,7 @@ export function refinementSummary(d: StoredSetupDraft): string {
         for (const id of new Set(edges.map(e => e.fromRankId)))
             lines.push(`${b.name}: ${rank(id)} → ${edges.filter(e => e.fromRankId === id).map(e => rank(e.toRankId)).join(' / ')}`);
     }
-    lines.push('', '**Duties**', [...c.duties.map(x => x.displayName), ...(d.managedDuties ?? []).filter(x => !c.duties.some(r => r.displayName.toLowerCase() === x.name.toLowerCase())).map(x => `${x.name} (create role at confirmation)`)].join(', ') || 'None', '', '**Assignment Groups**', ...c.groups.map(g => `${g.name} — ${g.required ? 'Required' : 'Assigned as needed'}, ${g.multiple ? 'Multiple' : 'Single'}\n${c.entries.filter(e => e.groupId === g.id).map(e => e.name).join(', ') || 'No assignments'}`), '', '**Optional Features**', ...Object.entries(featureNames).map(([key, label]) => `${config.modules?.[key as keyof typeof featureNames] ? '✓' : '✗'} ${label}`), '', '**Channels & Categories**');
+    lines.push('', '**Duties**', [...c.duties.map(x => x.displayName), ...(d.managedDuties ?? []).filter(x => !c.duties.some(r => r.displayName.toLowerCase() === x.name.toLowerCase())).map(x => `${x.name} (create role at confirmation)`)].join(', ') || 'None', '', '**Assignment Groups**', ...c.groups.map(g => `${g.name} — ${g.required ? 'Required' : 'Assigned as needed'}, ${g.multiple ? 'Multiple' : 'Single'}\n${c.entries.filter(e => e.groupId === g.id).map(e => e.name).join(', ') || 'No assignments'}`), '', '**Optional Features**', ...Object.entries(featureNames).map(([key, label]) => `${config.modules?.[key as keyof typeof featureNames] && (key !== 'patrols' || enabled('trailmarks')) ? '✓' : '✗'} ${label}${key === 'patrols' && !enabled('trailmarks') ? ' — requires Trailmarks' : ''}`), '', '**Channels & Categories**');
     const specs = configuredResources(config.modules!, c.additionalResources);
     for (const [key, label] of [['CORE_CATEGORY', 'Core'], ['ORGANIZATION_CATEGORY', 'Organization'], ['INTELLIGENCE_CATEGORY', 'Intelligence']]) {
         if (key === 'INTELLIGENCE_CATEGORY' && !enabled('intelligence'))
@@ -91,11 +91,13 @@ export function refinementSummary(d: StoredSetupDraft): string {
         lines.push(`${label}: ${specs.filter(s => s.parent === key).map(s => `${s.name}${s.kind === 'FORUM' ? ' (Forum)' : ''}${c.resources.some(r => r.key === s.key) ? ' (existing)' : ''}`).join(', ')}`);
     }
     lines.push(`Intelligence: ${enabled('intelligence') ? 'Enabled' : 'Disabled'}`, `Trailmarks: ${enabled('trailmarks') ? 'Enabled' : 'Disabled'}`);
+    if (d.featureChoices?.trailmarks !== true && !d.editor?.refinement?.editing) lines.push('Choose Yes or No for Trailmarks in Channels before confirming. New servers start with Trailmarks off.');
     for (const [key, label] of [['BOT_COMMANDS', 'Commands'], ['BOT_LOGS', 'Admin logs']])
         lines.push(`${label}: ${c.resources.find(r => r.key === key) ? `<#${c.resources.find(r => r.key === key)!.discordId}>` : c.additionalResources.find(r => r.key === key)?.name ?? 'Not chosen'}`);
     if (enabled('intelligence'))
         lines.push('', '**Private Reports**', config.confidentialityMarker ?? '[CONFIDENTIAL]');
-    lines.push('', '**Atlas**', config.modules?.atlas ? `Enabled${enabled('trailmarks') ? '' : ' — Trailmark-dependent access and polling disabled'}` : 'Disabled', '', 'Only Confirm Setup applies these changes. Disabling features stops their commands and workers; historical records and channels are retained. Disabling Trailmarks closes temporary member access at confirmation.');
+    if (!enabled('trailmarks')) lines.push('', 'Trailmarks are off: no location channels, temporary access, or HQ session is required. Patrol is off. Intelligence, Contacts and report sharing remain available when Intelligence is enabled; use /intel report to submit directly in Discord.');
+    lines.push('', 'Only Confirm Setup applies these changes. Disabling features stops their commands and workers; historical records and channels are retained. Disabling Trailmarks closes temporary member access at confirmation.');
     return lines.join('\n');
 }
 export function refinementView(d: StoredSetupDraft): any {
@@ -203,7 +205,7 @@ export function refinementView(d: StoredSetupDraft): any {
     }
     else if (s === 'features') {
         text = 'Which optional features would you like to enable?\n\n' + Object.values(featureDescriptions).join('\n\n');
-        rows.push(row({ type: 3, custom_id: id('features'), placeholder: 'Optional Features', min_values: 0, max_values: 4, options: Object.entries(featureNames).map(([value, label]) => ({ value, label, default: !!d.config.modules?.[value as keyof typeof featureNames] })) }));
+        rows.push(row({ type: 3, custom_id: id('features'), placeholder: 'Optional Features', min_values: 0, max_values: 3, options: Object.entries(featureNames).map(([value, label]) => ({ value, label, default: !!d.config.modules?.[value as keyof typeof featureNames] })) }));
         buttons(['continue', 'Continue']);
     }
     else if (s === 'command-channel' || s === 'log-channel') {
@@ -228,7 +230,7 @@ export function refinementView(d: StoredSetupDraft): any {
         buttons(['yes', 'Yes'], ['no', 'No']);
     }
     else if (s === 'trailmarks') {
-        text = 'Would you like to enable the Trailmark system?\nTrailmarks are private location channels with temporary member access, reports, and optional Atlas integration.';
+        text = 'Would you like to enable the Trailmark system?\nThis is optional and starts off for new servers. Trailmarks add private location channels, temporary member access, and HQ-based report delivery. Choose No to use the other Discord features without location sessions. Intelligence can still accept reports with /intel report. Patrol requires Trailmarks and will be off if you choose No.';
         buttons(['yes', 'Yes'], ['no', 'No']);
     }
     else if (s === 'disable') {
@@ -237,17 +239,14 @@ export function refinementView(d: StoredSetupDraft): any {
     }
     else if (s === 'marker')
         text = "What should identify a report as something that is for your organization's eyes only?\nExample: [CONFIDENTIAL]. Brackets make the marker easy to recognize. Matching reports stay local and cannot transfer to other servers; local visibility still follows channel permissions. This does not encrypt or hide a report.";
-    else if (s === 'atlas') {
-        text = d.config.modules?.atlas ? 'Atlas is enabled in your draft. Final Confirm Setup provisions its channel and applies integration settings. Locations are maintained manually by authorized members.' + (d.config.modules.trailmarks === false ? ' Trailmarks are disabled, so their Atlas access and polling features are unavailable.' : '') : 'Atlas is disabled.';
-        buttons(['continue', 'Review']);
-    }
     else if (s === 'review') {
         const full = refinementSummary(d);
-        return { content: full.length <= 1900 ? full : '# Review Your Setup\nThe complete human-readable review is attached. Only Confirm Setup applies changes. Disabling features retains historical records and channels.', files: [{ attachment: Buffer.from(full), name: 'setup-review.txt' }], components: [row(button('back', 'Back'), button('sections', 'Edit Section'), { type: 2, custom_id: `setup:${d.revision}:confirm`, label: 'Confirm Setup', style: 3 }, { type: 2, custom_id: `setup:${d.revision}:cancel`, label: 'Cancel', style: 4 })], allowedMentions: { parse: [] } };
+        const notice = g.notice ? g.notice + '\n\n' : '';
+        return { content: notice + (notice.length + full.length <= 1900 ? full : '# Review Your Setup\nThe complete human-readable review is attached. Only Confirm Setup applies changes. Disabling features retains historical records and channels.'), files: [{ attachment: Buffer.from(full), name: 'setup-review.txt' }], components: [row(button('back', 'Back'), button('sections', 'Edit Section'), { type: 2, custom_id: `setup:${d.revision}:confirm`, label: 'Confirm Setup', style: 3 }, { type: 2, custom_id: `setup:${d.revision}:cancel`, label: 'Cancel', style: 4 })], allowedMentions: { parse: [] } };
     }
     if (refinementTextSteps.includes(s))
         buttons(['text', 'Reply with text']);
-    rows.push(row(button('back', 'Back'), ...(s === 'atlas' ? [] : [button('review', 'Review')]), button('sections', 'Edit Section'), { type: 2, custom_id: `setup:${d.revision}:cancel`, label: 'Cancel', style: 4 }));
+    rows.push(row(button('back', 'Back'), button('review', 'Review'), button('sections', 'Edit Section'), { type: 2, custom_id: `setup:${d.revision}:cancel`, label: 'Cancel', style: 4 }));
     return { content: `**${s === 'sections' ? 'Six-section setup' : heading(s)}**\n${g.notice ? g.notice + '\n\n' : ''}${text}`.slice(0, 1900), components: rows, allowedMentions: { parse: [] } };
 }
 export async function answerRefinement(d: StoredSetupDraft, action: string, i: any): Promise<void> {
@@ -313,7 +312,7 @@ export async function answerRefinement(d: StoredSetupDraft, action: string, i: a
         }
         if (s === 'marker') {
             d.config.confidentialityMarker = answer;
-            next('atlas', `Private-report marker set to **${answer}**.`);
+            next('review', `Private-report marker set to **${answer}**.`);
         }
         if (s === 'branch-name') {
             let b = c.branches.find(b => b.id === g.branch);
@@ -564,7 +563,7 @@ export async function answerRefinement(d: StoredSetupDraft, action: string, i: a
         if (action === 'features') {
             if (values.some(v => !Object.hasOwn(featureNames, v)))
                 throw new Error('Choose listed optional features.');
-            d.config.modules = { ...d.config.modules!, briefings: values.includes('briefings'), patrols: values.includes('patrols'), supply: values.includes('supply'), atlas: values.includes('atlas') };
+            d.config.modules = { ...d.config.modules!, briefings: values.includes('briefings'), patrols: values.includes('patrols'), supply: values.includes('supply') };
             g.notice = `Enabled: ${values.map(v => featureNames[v as keyof typeof featureNames]).join(', ') || 'None'}.`;
         }
         else if (action === 'continue')
@@ -610,7 +609,9 @@ export async function answerRefinement(d: StoredSetupDraft, action: string, i: a
             return;
         }
         d.config.modules![s] = action === 'yes';
-        next(s === 'intelligence' ? (action === 'yes' ? 'intel-channels' : 'trailmarks') : (d.config.modules!.intelligence !== false ? 'marker' : 'atlas'));
+        (d.featureChoices ??= {})[s] = true;
+        if (s === 'trailmarks' && action === 'no') d.config.modules!.patrols = false;
+        next(s === 'intelligence' ? (action === 'yes' ? 'intel-channels' : 'trailmarks') : (d.config.modules!.intelligence !== false ? 'marker' : 'review'));
         return;
     }
     if (s === 'disable') {
@@ -618,12 +619,10 @@ export async function answerRefinement(d: StoredSetupDraft, action: string, i: a
             throw new Error('Confirm disabling or keep enabled.');
         const feature = g.disable;
         d.config.modules![feature] = action !== 'disable-confirm';
+        (d.featureChoices ??= {})[feature] = true;
+        if (feature === 'trailmarks' && action === 'disable-confirm') d.config.modules!.patrols = false;
         delete g.disable;
-        next(feature === 'intelligence' ? (d.config.modules!.intelligence ? 'intel-channels' : 'trailmarks') : (d.config.modules!.intelligence !== false ? 'marker' : 'atlas'));
-        return;
-    }
-    if (s === 'atlas' && action === 'continue') {
-        next('review');
+        next(feature === 'intelligence' ? (d.config.modules!.intelligence ? 'intel-channels' : 'trailmarks') : (d.config.modules!.intelligence !== false ? 'marker' : 'review'));
         return;
     }
     throw new Error('This setup question changed. Resume setup.');

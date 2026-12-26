@@ -1,7 +1,7 @@
 export const permissionTiers = ["BASELINE", "LEVEL_1", "LEVEL_2", "LEVEL_3", "LEVEL_4"] as const;
 export type PermissionTier = typeof permissionTiers[number];
 export type Requirement = PermissionTier | "ADMIN";
-export type ModuleKey = "briefings" | "patrols" | "supply" | "atlas";
+export type ModuleKey = "briefings" | "patrols" | "supply";
 export type FeatureSettings = Record<ModuleKey, boolean> & Partial<Record<'intelligence' | 'trailmarks', boolean>>;
 export const permissionLabels = { BASELINE: 'Recruit', LEVEL_1: 'Member', LEVEL_2: 'Advanced Member', LEVEL_3: 'Advisors', LEVEL_4: 'Leader' } as const;
 /** Missing flags mean enabled for configurations saved before the refinement. */

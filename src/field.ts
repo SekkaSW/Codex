@@ -10,7 +10,6 @@ export interface AdvancementCase {
 export interface FieldTrailmark {
  id:string;guild_id:string;name:string;description:string;channel_id:string;active:boolean;
  is_headquarters:boolean;access_tier:PermissionTier;session_minutes:number;revision:number;
- atlas_id?:string|null;coordinates?:unknown;
 }
 export interface AccessSession {
  id:string;guild_id:string;trailmark_id:string;discord_member_id:string;expires_at:string;
@@ -75,5 +74,23 @@ export class TrailmarkLifecycle {
   if(!current.some(s=>s.id===session.id&&s.state==='ACTIVE'))throw new Error('Access request is saved and queued; use the panel again after background recovery');
   return session;
  }
- async leave(guildId:string,memberId:string):Promise<void>{await this.store.trailmark(guildId,'leave',memberId);const result=await this.reconcile(guildId,memberId);if(result.failures.length)throw new Error('Leave is saved; Discord access revocation is pending retry');}
+ async leave(guildId:string,memberId:string):Promise<void>{
+  await this.store.trailmark(guildId,'leave',memberId);
+  // Cleanup stays available after the module is disabled. Never invoke the
+  // guild-wide reconciler here: it can grant access and its pending query is gated.
+  const sessions=await this.store.trailmark<AccessSession[]>(guildId,'sessions',memberId);
+  let failed=false;
+  for(const session of sessions){
+   if(session.guild_id!==guildId||session.discord_member_id!==memberId||session.state==='CLOSED')continue;
+   try{
+    await this.store.trailmark(guildId,'session-revoke',memberId,session.id);
+    const trailmark=await this.store.trailmark(guildId,'get',memberId,session.trailmark_id);
+    await this.adapter.revoke(trailmark,memberId);
+    await this.store.trailmark(guildId,'session-closed',memberId,session.id);
+   }catch{failed=true;}
+  }
+  const remaining=await this.store.trailmark<AccessSession[]>(guildId,'sessions',memberId);
+  if(failed||remaining.some(s=>s.guild_id===guildId&&s.discord_member_id===memberId&&s.state!=='CLOSED'))
+   throw new Error('Leave is saved; Discord access revocation is pending retry');
+ }
 }

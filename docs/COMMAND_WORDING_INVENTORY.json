@@ -1,7 +1,7 @@
 {
   "scope": "Local generated definitions with synthetic organization namespace; aliases counted separately.",
-  "trees": 25,
-  "operationCount": 202,
+  "trees": 24,
+  "operationCount": 197,
   "operations": [
     {
       "command": "/ping",
@@ -204,8 +204,7 @@
         "name!: Trailmark name.",
         "assignment!: Configured assignment associated with this Trailmark.",
         "location_description!: In-character location description.",
-        "screenshot: Optional location screenshot.",
-        "atlas_location_id: Identifier of an existing Atlas location; does not create a map location."
+        "screenshot: Optional location screenshot."
       ],
       "implementation": "src/runtime/nativeField.ts; src/runtime/handlers/field.ts; src/runtime/trailmarkAccess.ts",
       "evidence": "test/phase5.test.ts; test/nativeWorkflows.test.ts",
@@ -222,8 +221,6 @@
         "location_description: New in-character location description.",
         "screenshot: Replace the location screenshot.",
         "clear_screenshot: Remove the current screenshot.",
-        "atlas_location_id: Identifier of an existing Atlas location; does not create a map location.",
-        "clear_atlas: Remove the Atlas location UUID.",
         "pinned: Pin or unpin this Trailmark at the top of the panel.",
         "patrol_primary: Primary Trailmark this one shares patrol activity with.",
         "clear_patrol_primary: Stop sharing patrol activity with another Trailmark."
@@ -238,29 +235,6 @@
       "description": "Deactivate a Trailmark without deleting channel history.",
       "orderedInputs": [
         "trailmark!: Trailmark to deactivate."
-      ],
-      "implementation": "src/runtime/nativeField.ts; src/runtime/handlers/field.ts; src/runtime/trailmarkAccess.ts",
-      "evidence": "test/phase5.test.ts; test/nativeWorkflows.test.ts",
-      "routingEvidence": "test/audit.test.ts: every registered command routes to its production handler",
-      "review": "Source and assembled copy reviewed; see family findings in COMMAND_WORDING_AUDIT.md. Live Discord not tested."
-    },
-    {
-      "command": "/trailmark set-atlas",
-      "description": "Set or replace a Trailmark Atlas location UUID.",
-      "orderedInputs": [
-        "trailmark!: Trailmark to update.",
-        "atlas_location_id!: Identifier of an existing Atlas location; does not create a map location."
-      ],
-      "implementation": "src/runtime/nativeField.ts; src/runtime/handlers/field.ts; src/runtime/trailmarkAccess.ts",
-      "evidence": "test/phase5.test.ts; test/nativeWorkflows.test.ts",
-      "routingEvidence": "test/audit.test.ts: every registered command routes to its production handler",
-      "review": "Source and assembled copy reviewed; see family findings in COMMAND_WORDING_AUDIT.md. Live Discord not tested."
-    },
-    {
-      "command": "/trailmark clear-atlas",
-      "description": "Remove a Trailmark Atlas location UUID.",
-      "orderedInputs": [
-        "trailmark!: Trailmark to update."
       ],
       "implementation": "src/runtime/nativeField.ts; src/runtime/handlers/field.ts; src/runtime/trailmarkAccess.ts",
       "evidence": "test/phase5.test.ts; test/nativeWorkflows.test.ts",
@@ -291,42 +265,6 @@
       "orderedInputs": [],
       "implementation": "src/runtime/nativeField.ts; src/runtime/handlers/field.ts; src/runtime/trailmarkAccess.ts",
       "evidence": "test/phase5.test.ts; test/nativeWorkflows.test.ts",
-      "routingEvidence": "test/audit.test.ts: every registered command routes to its production handler",
-      "review": "Source and assembled copy reviewed; see family findings in COMMAND_WORDING_AUDIT.md. Live Discord not tested."
-    },
-    {
-      "command": "/atlas link",
-      "description": "Create a ten-minute code to link your trusted Atlas account.",
-      "orderedInputs": [],
-      "implementation": "src/runtime/atlas.ts",
-      "evidence": "test/phase9.test.ts",
-      "routingEvidence": "test/audit.test.ts: every registered command routes to its production handler",
-      "review": "Source and assembled copy reviewed; see family findings in COMMAND_WORDING_AUDIT.md. Live Discord not tested."
-    },
-    {
-      "command": "/atlas panel",
-      "description": "Open optional shortcuts for your available actions.",
-      "orderedInputs": [],
-      "implementation": "src/runtime/atlas.ts",
-      "evidence": "test/phase9.test.ts",
-      "routingEvidence": "test/audit.test.ts: every registered command routes to its production handler",
-      "review": "Source and assembled copy reviewed; see family findings in COMMAND_WORDING_AUDIT.md. Live Discord not tested."
-    },
-    {
-      "command": "/atlas unlink",
-      "description": "Unlink your Atlas identity and cancel pending requests.",
-      "orderedInputs": [],
-      "implementation": "src/runtime/atlas.ts",
-      "evidence": "test/phase9.test.ts",
-      "routingEvidence": "test/audit.test.ts: every registered command routes to its production handler",
-      "review": "Source and assembled copy reviewed; see family findings in COMMAND_WORDING_AUDIT.md. Live Discord not tested."
-    },
-    {
-      "command": "/atlas status",
-      "description": "View your Atlas link status and Trailmark dependencies.",
-      "orderedInputs": [],
-      "implementation": "src/runtime/atlas.ts",
-      "evidence": "test/phase9.test.ts",
       "routingEvidence": "test/audit.test.ts: every registered command routes to its production handler",
       "review": "Source and assembled copy reviewed; see family findings in COMMAND_WORDING_AUDIT.md. Live Discord not tested."
     },
@@ -733,6 +671,15 @@
       "evidence": "test/phase6.test.ts; test/commandWording.test.ts",
       "routingEvidence": "test/audit.test.ts: every registered command routes to its production handler",
       "review": "Source and assembled copy reviewed; see family findings in COMMAND_WORDING_AUDIT.md. Live Discord not tested."
+    },
+    {
+      "implementation": "src/runtime/directIntelligence.ts",
+      "evidence": "test/directIntelligence.test.ts; test/discordOnlyDatabase.test.ts",
+      "routingEvidence": "test/directIntelligence.test.ts",
+      "review": "Direct Discord report form when Trailmarks are disabled; active membership, confidentiality, persistence and replay tested locally. Live Discord not tested.",
+      "command": "/intel report",
+      "description": "Open a Discord report form when Trailmarks are disabled.",
+      "orderedInputs": []
     },
     {
       "command": "/intel reports",
@@ -2216,134 +2163,140 @@
     {
       "family": "setup",
       "source": "src/runtime/messageSetup.ts + setupWizard.ts + setupSelections.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "ux",
       "source": "src/runtime/panels.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "uxform",
       "source": "src/runtime/panels.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "uxbrowse",
       "source": "src/runtime/browse.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "uxconfirm",
       "source": "src/runtime/confirmation.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "member",
       "source": "src/runtime/handlers/members.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "field",
       "source": "src/runtime/handlers/field.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "intel",
       "source": "src/runtime/handlers/intelligence.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "bridge",
       "source": "src/runtime/handlers/bridge.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "flow",
       "source": "src/runtime/handlers/workflows.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "optional",
       "source": "src/runtime/handlers/optional.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:contact-assessment",
       "source": "src/runtime/nativeIntelligence.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:promotion",
       "source": "src/runtime/nativePromotion.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:briefing-collect",
       "source": "src/runtime/nativeOptional.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:briefing-form",
       "source": "src/runtime/nativeOptional.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:access",
       "source": "src/runtime/nativeField.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:access-page",
       "source": "src/runtime/nativeField.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:trail-report",
       "source": "src/runtime/nativeField.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:form",
       "source": "src/runtime/nativeWorkflows.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:ballot",
       "source": "src/runtime/nativeWorkflows.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:assignment",
       "source": "src/runtime/nativeWorkflows.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
     },
     {
       "family": "native:mentorship",
       "source": "src/runtime/nativeWorkflows.ts",
-      "evidence": "test/commandWording.test.ts: all 22 inventoried interaction families",
+      "evidence": "test/commandWording.test.ts: all 23 inventoried interaction families",
       "surfaces": "Controls, owner/context checks, submission response and failure/expiry; see family audit."
+    },
+    {
+      "family": "native:intel-report",
+      "source": "src/runtime/directIntelligence.ts",
+      "evidence": "test/directIntelligence.test.ts; test/commandWording.test.ts: all 23 inventoried interaction families",
+      "surfaces": "Durable owner/channel-bound report form, active membership and current feature checks, persisted submission, confidentiality and publication recovery."
     }
   ]
 }

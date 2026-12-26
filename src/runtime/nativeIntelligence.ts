@@ -5,10 +5,12 @@ import { requireTier, interactionUuid, replyText } from './interactions.js';
 import { nativeCall } from './nativeWorkflows.js';
 import { DiscordIntelligence, DiscordDurablePublisher } from './intelligenceDiscord.js';
 import { DurableSummary } from '../workflows.js';
+import { handleDirectIntelligence } from './directIntelligence.js';
 const profileKeys = ['race', 'sex', 'occupation', 'assignment', 'faction', 'usual_locations', 'commentary', 'category', 'group_category', 'estimated_size', 'identifying_features', 'weapons_capabilities', 'tactics'];
 const label = (k: string) => k.split('_').map(x => x[0]!.toUpperCase() + x.slice(1)).join(' ');
 function assessmentControls(c: any) { return [{ type: 1, components: ['good', 'cold', 'not_found', 'mia', 'archive'].map((value, n) => ({ type: 2, style: n === 0 ? 3 : n === 1 || n === 4 ? 4 : 2, label: (c.kind === 'GROUP' ? ['Active', 'Inactive', 'Not sighted', 'Disbanded', 'Propose archive'] : ['Still good', 'Cold', 'Not found', 'MIA', 'Propose archive'])[n], custom_id: 'native:contact-assessment:' + c.id + ':' + value, disabled: !c.active })) }]; }
 export async function handleNativeIntelligence(i: any, store: WorkflowRepositories): Promise<boolean> {
+    if (await handleDirectIntelligence(i, store)) return true;
     const component = i.customId?.split(':');
     if (component?.[1] === 'contact-assessment') {
         await requireFeature(store, i.guildId, 'intel');
@@ -108,6 +110,7 @@ export async function handleNativeIntelligence(i: any, store: WorkflowRepositori
     }
     await i.deferReply({ ephemeral: true });
     if (action === 'set-hq') {
+        await requireFeature(store, guild, 'trailmark');
         const id = i.options.getString('trailmark', true);
         await store.trailmark(guild, 'hq', actor, id);
         await i.editReply(replyText('Headquarters Trailmark updated.'));

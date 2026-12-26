@@ -140,23 +140,13 @@ export async function handleNativeTrailmark(i: any, store: WorkflowRepositories)
         if (i.options.getBoolean('clear_patrol_primary'))
             delete detail.patrol_primary;
         await i.deferReply({ ephemeral: true });
-        let t = await nativeCall(store, i.guildId, 'trailmark-save', i.user.id, old?.id ?? interactionUuid(i.id), { name: i.options.getString('name') ?? old?.name, description: i.options.getString('location_description') ?? old?.description ?? '', revision: old?.revision, detail });
-        const atlas = i.options.getString('atlas_location_id');
-        if (atlas || i.options.getBoolean('clear_atlas'))
-            t = await store.trailmark(i.guildId, 'atlas', i.user.id, t.id, { revision: t.revision, ...(atlas ? { atlas_id: atlas } : {}) });
+        const t = await nativeCall(store, i.guildId, 'trailmark-save', i.user.id, old?.id ?? interactionUuid(i.id), { name: i.options.getString('name') ?? old?.name, description: i.options.getString('location_description') ?? old?.description ?? '', revision: old?.revision, detail });
         try {
             const ready = await adapter.ensure(t);
             await i.editReply(replyText(`${ready.name} saved: <#${ready.channel_id}>.`));
         } catch {
             await i.editReply(replyText(`Trailmark ${t.id} saved, but its Discord channel needs repair. Ask Advisors to use /trailmark repair and select this record. Do not create it again.`));
         }
-        return true;
-    }
-    if (action === 'set-atlas' && i.options.getString('trailmark')) {
-        await i.deferReply({ ephemeral: true });
-        const t = await store.trailmark(i.guildId, 'get', i.user.id, i.options.getString('trailmark', true));
-        await store.trailmark(i.guildId, 'atlas', i.user.id, t.id, { revision: t.revision, atlas_id: i.options.getString('atlas_location_id', true) });
-        await i.editReply(replyText('Atlas linkage saved.'));
         return true;
     }
     return false;

@@ -8,7 +8,7 @@ import { textModal } from './interactions.js';
 type Draft = StoredSetupDraft;
 export const setupSections = {
     identity: 'Organization', permissions: 'Permissions', ranks: 'Ranks', branches: 'Branches & progression',
-    duties: 'Duties', groups: 'Assignments', modules: 'Optional Features', resources: 'Channels & Categories', integration: 'Confidentiality', atlas: 'Atlas',
+    duties: 'Duties', groups: 'Assignments', modules: 'Optional Features', resources: 'Channels & Categories', integration: 'Confidentiality',
 };
 const row = (...components: any[]) => ({ type: 1, components });
 const option = (name: string, value: string) => ({ label: name.slice(0, 100), value });
@@ -21,7 +21,7 @@ export function conversationResources(d: Draft): ResourceSpec[] {
     return [
         { key: 'BOT_COMMANDS', name: 'Command destination', kind: 'CHANNEL', parent: 'CORE_CATEGORY' },
         { key: 'BOT_LOGS', name: 'Log destination', kind: 'CHANNEL', parent: 'CORE_CATEGORY', minimumTier: 'LEVEL_3' },
-        ...configuredResources(d.config.modules ?? { atlas: false, supply: false, patrols: false, briefings: false }, d.organization!.additionalResources).filter(r => !['BOT_COMMANDS', 'BOT_LOGS'].includes(r.key)),
+        ...configuredResources(d.config.modules ?? { supply: false, patrols: false, briefings: false, trailmarks: false }, d.organization!.additionalResources).filter(r => !['BOT_COMMANDS', 'BOT_LOGS'].includes(r.key)),
     ];
 }
 function current(d: Draft) { return d.editor!.conversation!; }
@@ -62,10 +62,9 @@ export function conversationView(d: Draft): any {
         groups: 'Would you like to configure an assignment group?', 'group-name': 'Assignment Group Name', 'group-required': 'Must active members have an assignment in this group?',
         'group-multiple': 'Can a member belong to more than one entry in this group?', 'group-sync': 'Should entries in this group synchronize Discord roles?',
         'entry-name': 'What is this assignment entry called?', 'entry-role': 'Choose the Discord role for this entry.', 'entry-more': 'Would you like to add another entry?', 'group-more': 'Would you like to add another assignment group?',
-        modules: 'Which optional features should be enabled? Briefings publishes dispatches; Patrol suggests Trailmarks; Supply tracks contributions; Atlas links map access.',
+        modules: 'Which optional features should be enabled? Briefings publishes dispatches; Supply tracks contributions; Intelligence organizes reports and Contacts. Trailmarks is optional and adds location channels and timed access. Patrol requires Trailmarks.',
         integration: 'What marker should keep reports local and prevent cross-server transfer?',
         'resource-name': 'What name should this resource use when it is first created? Existing resources keep their current name.',
-        atlas: d.config.modules?.atlas ? 'Atlas is enabled. Members can link their account using /atlas panel. Map access follows Trailmark eligibility. This wizard needs no browser credentials.' : 'Atlas is disabled. Enable it in Optional Features whenever you need map integration.',
         sections: 'Edit Server Configuration — choose a section. Changes stay in your draft until Confirm Setup.',
     };
     let question = text[s] ?? 'Continue setup';
@@ -85,7 +84,7 @@ export function conversationView(d: Draft): any {
     else if (s === 'duties') { select(c.duties.map(x => ({ id: x.roleId, name: x.displayName })), 'Edit a duty'); buttons(['add', 'Add Duty'], ['continue', 'Done']); }
     else if (s === 'groups') { select(c.groups, 'Edit an assignment group'); buttons(['add', 'Add Group'], ['continue', 'Done']); }
     else if (['group-required', 'group-multiple', 'group-sync'].includes(s)) buttons(['yes', 'Yes'], ['no', 'No']);
-    else if (s === 'modules') rows.push(row({ type: 3, custom_id: id('answer'), placeholder: 'Enabled optional features', min_values: 0, max_values: 4, options: Object.entries({ briefings: 'Briefings', patrols: 'Patrol', supply: 'Supply', atlas: 'Atlas' }).map(([k, v]) => ({ ...option(v, k), default: !!d.config.modules?.[k as keyof typeof d.config.modules] })) }));
+    else if (s === 'modules') rows.push(row({ type: 3, custom_id: id('answer'), placeholder: 'Enabled optional features', min_values: 0, max_values: 5, options: Object.entries({ briefings: 'Briefings', patrols: 'Patrol', supply: 'Supply', intelligence: 'Intelligence', trailmarks: 'Trailmarks' }).map(([k, v]) => ({ ...option(v, k), default: !!d.config.modules?.[k as keyof typeof d.config.modules] })) }));
     else if (s === 'resources') {
         const spec = conversationResources(d)[g.index];
         question = spec ? `Where should **${spec.name}** be? ${c.resources.some(r => r.key === spec.key) ? 'A saved destination is already bound. Continue keeps its identity and layout.' : 'Choose an existing resource or create it with the suggested name at final confirmation.'}` : 'Resource choices are complete.';
@@ -134,7 +133,7 @@ export async function answerConversation(d: Draft, action: string, i: any): Prom
         else if (s === 'namespace') {
             const command = normalizeSetupCommand(name, (await import('./commands.js')).genericCommandNames, d.config.commandNamespace);
             d.config.commandNamespace = command; g.index = 0; next('permissions', `Command set to /${command} in your setup draft.`);
-        } else if (s === 'integration') { d.config.confidentialityMarker = name; next('atlas', `Confidentiality marker set to **${name}**.`); }
+        } else if (s === 'integration') { d.config.confidentialityMarker = name; next('review', `Confidentiality marker set to **${name}**.`); e.section = 'preview'; d.stage = 'preview'; }
         else if (s === 'resource-name') {
             const spec = conversationResources(d)[g.index]!;
             c.additionalResources = c.additionalResources.filter(r => r.key !== spec.key);
@@ -191,7 +190,11 @@ export async function answerConversation(d: Draft, action: string, i: any): Prom
         else if (s === 'group-multiple') { group.multiple = action === 'yes'; next('group-sync', `Membership is **${group.multiple ? 'multiple' : 'single'}**.`); }
         else { g.sync = action === 'yes'; if (!g.sync) for (const entry of c.entries.filter(x => x.groupId === g.group)) delete entry.roleId; delete e.selected; next('entry-name', `Role synchronization ${g.sync ? 'enabled' : 'disabled'} in this draft.`); }
     } else if (s === 'modules') {
-        d.config.modules = { briefings: i.values.includes('briefings'), patrols: i.values.includes('patrols'), supply: i.values.includes('supply'), atlas: i.values.includes('atlas') };
+        const listed = ['briefings', 'patrols', 'supply', 'intelligence', 'trailmarks'];
+        if (i.values.some((key: string) => !listed.includes(key))) throw new Error('Choose listed optional features.');
+        if (i.values.includes('patrols') && !i.values.includes('trailmarks')) throw new Error('Patrol requires Trailmarks. Select both, or leave Patrol off.');
+        d.config.modules = { briefings: i.values.includes('briefings'), patrols: i.values.includes('patrols'), supply: i.values.includes('supply'), intelligence: i.values.includes('intelligence'), trailmarks: i.values.includes('trailmarks') };
+        d.featureChoices = { intelligence: true, trailmarks: true };
         g.index = 0; next('resources', `Enabled optional features: **${i.values.join(', ') || 'none'}**.`);
     } else if (s === 'resources') {
         const spec = conversationResources(d)[g.index];
@@ -204,8 +207,8 @@ export async function answerConversation(d: Draft, action: string, i: any): Prom
             d.resourceSelections = [...new Set([...(d.resourceSelections ?? []), spec.key])];
         }
         const notice = `${spec?.name ?? 'Resources'} ${value ? `set to <#${value}>` : 'kept for final confirmation'}.`;
-        if (g.index + 1 < conversationResources(d).length) { move(d, 'resources'); g.index++; g.notice = notice; } else next('integration', notice);
-    } else if (s === 'atlas') { move(d, 'atlas'); e.section = 'preview'; d.stage = 'preview'; }
+        if (g.index + 1 < conversationResources(d).length) { move(d, 'resources'); g.index++; g.notice = notice; } else if (d.config.modules?.intelligence !== false) next('integration', notice); else { next('review', notice); e.section = 'preview'; d.stage = 'preview'; }
+    }
     else {
         const add = action === 'add';
         const transitions: Record<string, string> = { ranks: 'branches', 'rank-more': 'branches', duties: 'groups', 'duty-more': 'groups', groups: 'modules', 'group-more': 'modules', 'entry-more': 'group-more', 'edge-more': 'duties' };

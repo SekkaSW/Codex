@@ -18,7 +18,7 @@ test("setup drafts survive wizard replacement, resume, cancel, and expire safely
 
 test("setup validation requires complete configuration at preview",()=>{
   let draft=beginSetup();draft=updateDraft(draft,{guildId:"guild",organizationName:"Example Guild"},"namespace");draft=updateDraft(draft,{commandNamespace:"example"},"integration");
-  draft=updateDraft(draft,{confidentialityMarker:"[PRIVATE]",modules:{briefings:false,patrols:false,supply:false,atlas:false}},"preview");
+  draft=updateDraft(draft,{confidentialityMarker:"[PRIVATE]",modules:{briefings:false,patrols:false,supply:false}},"preview");
   assert.doesNotThrow(()=>validateForConfirmation(draft));assert.match(preview(draft),/\/example/);
   assert.throws(()=>validateForConfirmation({...draft,config:{...draft.config,commandNamespace:"Not Valid"}}),/incomplete/);
 });

@@ -39,7 +39,7 @@ test('Trailmarks persist HQ, report confidentiality and recover pending grants, 
  const {db,client}=await testDatabase();try{
   const store=new FieldRepository(client);await store.saveOrganization(fixtureConfig(),fixtureOrganization(),'admin');await store.saveOrganization(fixtureConfig('other'),{...fixtureOrganization(),ranks:[],branches:[],edges:[],permissions:[]},'admin');
   const a=await store.trailmark('g','create','admin',undefined,{name:'Camp',description:'A camp'}),b=await store.trailmark('g','create','admin',undefined,{name:'Base',description:'HQ'});
-  await store.trailmark('g','hq','admin',b.id);await store.trailmark('g','atlas','admin',a.id,{atlas_id:'location',coordinates:{x:1,y:2}});assert.equal((await store.trailmark('g','get','admin',a.id)).atlas_id,'location');
+  await store.trailmark('g','hq','admin',b.id);await assert.rejects(store.trailmark('g','atlas','admin',a.id,{atlas_id:'location'}),/removed|retired|Unknown/);
   const report=await store.trailmark<{id:string;status:string}>('g','report','member',a.id,{id:crypto.randomUUID(),body:'[confidential] local report'});assert.equal(report.status,'CAPTURED');
   const hq=await store.trailmark<{id:string;status:string}>('g','report','member',b.id,{id:crypto.randomUUID(),body:'Normal report'});assert.equal(hq.status,'AT_HQ');
   assert.equal((await db.query<{confidential:boolean}>('select confidential from intel_reports where id=$1',[report.id])).rows[0]!.confidential,true);

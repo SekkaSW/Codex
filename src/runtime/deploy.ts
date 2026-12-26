@@ -1,9 +1,13 @@
 import { REST, Routes } from 'discord.js';
-import { registrationPlan } from './registration.js';
+import { registrationPlan, retiredRegistrationCleanup } from './registration.js';
 const token=process.env.DISCORD_TOKEN,applicationId=process.env.DISCORD_APPLICATION_ID,guildId=process.env.DISCORD_GUILD_ID,namespace=process.env.ORGANIZATION_NAMESPACE;
 const definitions=registrationPlan(guildId,namespace);
 if(!token||!applicationId)throw new Error('DISCORD_TOKEN and DISCORD_APPLICATION_ID are required');
 const rest=new REST({version:'10'}).setToken(token);
 const route=guildId?Routes.applicationGuildCommands(applicationId,guildId):Routes.applicationCommands(applicationId);
+const existing=await rest.get(route) as Parameters<typeof retiredRegistrationCleanup>[0];
+const cleanup=retiredRegistrationCleanup(existing,namespace);
 for(const body of definitions)await rest.post(route,{body});
-console.info(`Upserted ${definitions.length} commands ${guildId?'for the selected guild':'globally'}. Other command registrations were preserved.`);
+for(const body of cleanup.refresh)if(!definitions.some(command=>command.name===body.name))await rest.post(route,{body});
+for(const command of cleanup.remove)await rest.delete(guildId?Routes.applicationGuildCommand(applicationId,guildId,command.id):Routes.applicationCommand(applicationId,command.id));
+console.info(`Upserted ${definitions.length} commands ${guildId?'for the selected guild':'globally'}; removed ${cleanup.remove.length} retired commands. Other command registrations were preserved.`);

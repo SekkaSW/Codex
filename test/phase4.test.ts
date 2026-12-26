@@ -13,7 +13,7 @@ import { DiscordProvisioner } from '../src/runtime/discordProvisioner.js';
 import { AdministrationRepository } from '../src/persistence/administration.js';
 import type { SupabaseClientLike } from '../src/persistence/supabase.js';
 import type { LedgerEntry } from '../src/services.js';
-const config = { guildId: 'g', organizationName: 'Example', commandNamespace: 'example', confidentialityMarker: '[PRIVATE]', modules: { briefings: false, patrols: false, supply: false, atlas: false } };
+const config = { guildId: 'g', organizationName: 'Example', commandNamespace: 'example', confidentialityMarker: '[PRIVATE]', modules: { briefings: false, patrols: false, supply: false } };
 const id1 = '00000000-0000-4000-8000-000000000001', id2 = '00000000-0000-4000-8000-000000000002', branch = '00000000-0000-4000-8000-000000000003', group = '00000000-0000-4000-8000-000000000004', entry = '00000000-0000-4000-8000-000000000005';
 function organization() { const c = emptyOrganization(); c.ranks = [{ id: id1, guildId: 'g', name: 'First', roleId: 'rank1', tier: 'BASELINE' }, { id: id2, guildId: 'g', name: 'Second', roleId: 'rank2', tier: 'BASELINE' }]; c.branches = [{ id: branch, name: 'Branch' }]; c.edges = [{ guildId: 'g', branchId: branch, fromRankId: id1, toRankId: id2 }]; c.duties = [{ guildId: 'g', roleId: 'duty', displayName: 'Appointment' }]; c.groups = [{ id: group, guildId: 'g', name: 'Region', multiple: false, required: true }]; c.entries = [{ id: entry, groupId: group, name: 'North', roleId: 'north' }]; return c; }
 const member = (): MemberState => ({ guildId: 'g', memberId: 'm', displayName: 'Member', rankId: id1, status: 'ACTIVE', version: 0, notes: [], dutyIds: ['duty'], entryIds: [entry] });
@@ -248,7 +248,7 @@ test('rich setup persists all configuration areas without JSON and provisions on
     await act('create', [], 'North');
     await act('role', ['north']);
     await act('section', ['modules']);
-    await act('modules', ['atlas']);
+    await act('modules', ['supply']);
     await act('section', ['destinations']);
     await act('pick', ['BOT_LOGS']);
     await act('channel', ['logs']);
@@ -262,7 +262,7 @@ test('rich setup persists all configuration areas without JSON and provisions on
     assert.equal(saved.organization.edges[0].toRankId, second);
     assert.equal(saved.organization.entries.length, 1);
     assert.equal(saved.organization.resources[0].discordId, 'logs');
-    assert.equal(saved.config.modules.atlas, true);
+    assert.equal(saved.config.modules.supply, true);
     assert.equal(draft, undefined);
 });
 test('setup selectors paginate large rank and group configurations within Discord limits', () => {

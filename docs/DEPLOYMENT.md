@@ -1,18 +1,88 @@
 # Deployment and operations
 
+## Current release: Discord-only, optional Trailmarks — 2026-12-26
+
+This release removes Atlas and adds direct Discord reports for servers that disable Trailmarks. It requires migration **015**, a clean build, global command registration, registration for every affected guild, and a restart of the bot. No hosted database, Discord registration, bot login or live deployment was performed during implementation. Historical rollout sections below describe earlier releases; their migration counts and Atlas instructions are superseded by this section.
+
+New setup drafts start with Trailmarks off and require an explicit answer before final confirmation. Existing servers keep their saved setting, and older configurations missing the flag remain enabled for compatibility. To disable an existing server, use `/server setup`, open the Channels section, choose Trailmarks, select No and confirm. This closes temporary member access before saving false, retains history/channels, and also disables Patrol. Other Discord systems remain available. With Intelligence enabled, ACTIVE organization members with BASELINE access can use `/intel report` without a Trailmark or HQ visit. Confidential reports remain local.
+
 ## Supabase
 
-Apply migrations `001` through `014` in order. Migration `003` adds durable drafts and authored notes. Migration `004` adds member versions, historical managed-role ownership, operation receipts, additional resource specifications, and atomic administration RPCs. It enables RLS on administrative tables and restricts administration RPCs to `service_role`. Existing Atlas RPC contracts are unchanged. Codex must use `SUPABASE_SERVICE_ROLE_KEY` only on the server. Browser-facing Atlas access belongs behind separately audited RPCs—never expose the service key.
+Apply migrations `001` through `015` in order on a fresh database; apply only pending files on an existing database. The current addition is `migrations/015_discord_only.sql`, mirrored as `supabase/migrations/20261226222333_discord_only_optional_trailmarks.sql`. Use one migration history, not both copies. Earlier migration files are unchanged. Keep `SUPABASE_SERVICE_ROLE_KEY` only on the bot server; direct report RPCs remain service-role-only and validate membership and server settings again in PostgreSQL.
 
-The repository adapter performs real table upserts/selects and invokes the compatibility RPC names for link codes, access requests, and Field Drops. Migration 010 implements the bot-side Atlas contracts with restricted execute grants and atomic leased claims; migration 011 completes grants and integration hardening. Verify companion signatures against ATLAS_COMPATIBILITY.md before rollout.
+Migration 015 audits and removes Atlas logical configuration, removes its RPCs, revokes application-role access to archived Atlas tables, rejects unfinished Atlas queues and ends open visits. It preserves historical rows, report data and existing Discord Trailmark settings. Stop any legacy Atlas gateway before applying it: the retired integration will no longer function against this database. Existing Discord channels are retained for manual review; the bot stops managing former Atlas resources. See [Atlas retirement](ATLAS_COMPATIBILITY.md).
 
 ## Discord
 
-Set `DISCORD_TOKEN`, `DISCORD_APPLICATION_ID`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`, build, and run `npm start`. Enable Guilds, Guild Members, Guild Messages, and Message Content intents. Invite Codex with application-command and Manage Channels/Roles permissions.
+Set `DISCORD_TOKEN`, `DISCORD_APPLICATION_ID`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`. The runtime requests Guilds, Guild Members, Guild Messages and Message Content; enable the required privileged Guild Members and Message Content intents in the Developer Portal. Presence Intent is no longer requested. Invite Codex with application-command and Manage Channels/Roles permissions. `npm start` and `npm run deploy:commands` do not load `.env` themselves; use Node's `--env-file` commands below or a supervisor that provides the environment.
 
-Run `npm run deploy:commands` with DISCORD_GUILD_ID and ORGANIZATION_NAMESPACE unset to upsert global core commands. For an organization root, set both to the selected guild and its exact configured namespace; only that root is upserted at guild scope. The script never bulk-replaces unrelated commands. A namespace without a guild, or a guild without a namespace, is rejected. Discord application commands are registered command trees rather than arbitrary runtime aliases, so a configuration change must trigger controlled guild-command synchronization with that guild's validated namespace.
+Registration uses global core definitions and a configured guild organization root. Scope is selected by `DISCORD_GUILD_ID` and `ORGANIZATION_NAMESPACE`, with both unset for global commands or both set for a guild. A namespace without a guild, or a guild without a namespace, is rejected. In each selected scope the script also deletes only the retired Atlas slash command, refreshes an existing Trailmark definition containing removed map options, and refreshes an existing Intel definition missing `/intel report`. This handles affected guild-local definitions that would otherwise shadow global updates. Unrelated command names and context-menu commands are preserved; there is no bulk replacement. Repeat guild registration for every server with old local definitions.
 
-Optional commands reject use when their module is disabled. Atlas poll work is selected per configured guild; there is no global guild ID in job processing. Briefing and Atlas resources are absent when disabled.
+Optional commands reject use when their module is disabled. Trailmark/Patrol panels, access actions, resource creation and recovery jobs are gated by the server's Trailmarks setting. The global slash menu can still list optional actions; runtime authorization remains authoritative. `/trailmark leave` stays available only for caller cleanup. Atlas commands and inputs are absent after the registration update, and old components fail without reaching retired services.
+
+### PowerShell rollout from the updated checkout
+
+Stop this bot's existing foreground process with Ctrl+C in its own terminal, or stop its configured supervisor. Keep one active writer per guild. From the updated checkout, install the lockfile dependencies, remove only generated build output, and validate:
+
+```powershell
+Set-Location 'C:\Users\elija\OneDrive\Desktop\SekkaSWCodex'
+npm.cmd ci
+Remove-Item .\dist -Recurse -Force -ErrorAction SilentlyContinue
+npm.cmd test
+npm.cmd run lint
+git diff --check
+```
+
+`npm test` builds before running tests. Check each command's result before continuing. Cleaning `dist` prevents obsolete compiled Atlas files from surviving a source-only TypeScript build. Environment files, dependencies and generated output stay out of Git.
+
+Verify the linked Supabase project and preview pending migrations, preferably in staging first:
+
+```powershell
+npx.cmd supabase migration list
+npx.cmd supabase db push --dry-run
+```
+
+On a database already at 014, only `20261226222333_discord_only_optional_trailmarks.sql` should be pending. Once the target and pending history are correct:
+
+```powershell
+npx.cmd supabase db push
+npx.cmd supabase migration list
+```
+
+Register global definitions with secrets from the local ignored `.env`. This command explicitly clears registration scope after loading the file, so even old scope values in `.env` cannot accidentally select a guild:
+
+```powershell
+node --env-file=.env --input-type=module -e "delete process.env.DISCORD_GUILD_ID; delete process.env.ORGANIZATION_NAMESPACE; await import('./dist/src/runtime/deploy.js');"
+```
+
+Then register each affected guild. Replace the two public identifiers below with that server's ID and saved command name, without a leading slash. Environment values override `.env` for this invocation:
+
+```powershell
+$env:DISCORD_GUILD_ID = '<server-id>'
+$env:ORGANIZATION_NAMESPACE = '<configured-command>'
+node --env-file=.env dist/src/runtime/deploy.js
+Remove-Item Env:DISCORD_GUILD_ID -ErrorAction SilentlyContinue
+Remove-Item Env:ORGANIZATION_NAMESPACE -ErrorAction SilentlyContinue
+```
+
+Start the bot with the updated build:
+
+```powershell
+node --env-file=.env dist/src/runtime/main.js
+```
+
+For a managed Linux instance, use the same compiled entry points and existing service manager instead of starting an additional foreground writer. No new Atlas host, map gateway or Skyrim service is needed.
+
+### Current staging acceptance
+
+1. Verify global and guild command menus have no `/atlas`, `set-atlas`, `clear-atlas`, or map inputs. Confirm `/intel report` exists; unrelated registrations remain.
+2. Walk through fresh setup with Trailmarks off and confirm no field-access resources are provisioned. Resume an older setup draft; verify accepted organization settings remain and no Atlas choices reappear.
+3. With Intelligence on and Trailmarks off, have an ACTIVE BASELINE member submit a normal report and a report containing the configured confidentiality marker. Verify local topic/catch-all publication, Contact linking/forwarding, normal bridge transfer and confidential transfer denial. Inactive members and other authors must not gain report authority.
+4. Exercise saved-report publication without an HQ session, restart/retry after a failed Discord send, and verify the same report/receipt is reused rather than creating a duplicate.
+5. Enable Trailmarks deliberately and verify the existing access, HQ and field-report workflow; direct reporting must then reject use. Disable with an active session, verify temporary overwrite cleanup, and confirm failed revocations stay retryable. `/trailmark leave` must not grant access or affect another member.
+6. Confirm Patrol is unavailable without Trailmarks and can be configured again after re-enabling them. Funds, Strongbox, ranks, duties, assignments, applications and other retained Discord features continue to work under their existing permissions.
+
+Local tests simulate Discord and use real migrations in PGlite. These checks still require operator-controlled live Discord/Supabase staging.
 
 ## Setup and repair
 
@@ -42,7 +112,11 @@ Run `npm test`, `npm run typecheck`, `npm run lint`, and `git diff --check`. Mon
 
 Tests apply the real migrations to PGlite (PostgreSQL) and exercise the production repository RPC adapter and Discord handlers through fakes. They require no live Supabase or Discord credentials. A live staging-guild smoke test remains a deployment step: verify bot hierarchy, intents, channel permissions, command registration, setup, a member import/promotion, and Repair with the deployment's own credentials.
 
-## Phase 5 advancement and Trailmarks
+## Historical rollout notes
+
+The following sections preserve earlier implementation and rollout evidence. Their Atlas instructions, old latest-migration counts and phase-specific “no migration” statements describe those historical releases only. Use the current migration-015 instructions above for this checkout.
+
+## Phase 5 advancement and Trailmarks (historical)
 
 Apply migration 005 after the Phase 4 migrations and register the updated commands. `/advancement setup` configures a voter tier and minimum affirmative count. Open cases snapshot organization/rank definitions and voting rules; ballots allow one vote per eligible non-candidate. Reviewers close before approving, and approval also requires a positive majority. Candidate/edge/target-role drift rejects approval. Rank, rank history, decision and audit commit in the same transaction, reusing the Phase 4 role compensation and uncertain-outcome rules. `status` and `ballots` work after restart; an already-approved case cannot apply twice.
 

@@ -1,8 +1,25 @@
-import type { ServerConfig } from "./domain.js";
-import { AtlasService, TrailmarkService } from "./services.js";
-export interface JobGuildAdapter { revokeTrailmark(guildId:string,trailmarkId:string,memberId:string):Promise<void>; grantAtlasAccess(guildId:string,trailmarkId:string,memberId:string):Promise<void>; publishAtlasDrop(guildId:string,trailmarkId:string,payload:unknown):Promise<void> }
-export function startBackgroundJobs(configs:()=>Promise<ServerConfig[]>,trailmarks:TrailmarkService,atlas:AtlasService,adapter:JobGuildAdapter):()=>void{
-  const expire=setInterval(()=>void trailmarks.expire(undefined,s=>adapter.revokeTrailmark(s.guildId,s.trailmarkId,s.memberId)).catch(console.error),60_000);
-  const poll=setInterval(()=>void configs().then(async rows=>{for(const config of rows)if(config.modules.atlas)await atlas.poll(config.guildId,true,r=>adapter.grantAtlasAccess(r.guildId,r.trailmarkId,r.memberId),d=>adapter.publishAtlasDrop(d.guildId,d.trailmarkId,d.payload));}).catch(console.error),5_000);
-  return()=>{clearInterval(expire);clearInterval(poll);};
+import type { ServerConfig } from './domain.js';
+import type { TrailmarkService } from './services.js';
+
+export interface JobGuildAdapter {
+    revokeTrailmark(guildId: string, trailmarkId: string, memberId: string): Promise<void>;
+}
+
+/** Disabled guilds do not need Trailmark sessions to use core features. */
+export async function expireEnabledTrailmarks(configs: ServerConfig[], trailmarks: Pick<TrailmarkService, 'expire'>, adapter: JobGuildAdapter): Promise<void> {
+    for (const config of configs) {
+        if (config.modules.trailmarks === false) continue;
+        await trailmarks.expire(config.guildId, session => adapter.revokeTrailmark(session.guildId, session.trailmarkId, session.memberId));
+    }
+}
+
+export function startBackgroundJobs(configs: () => Promise<ServerConfig[]>, trailmarks: TrailmarkService, adapter: JobGuildAdapter): () => void {
+    let running = false;
+    const expire = setInterval(() => {
+        if (running) return;
+        running = true;
+        void configs().then(rows => expireEnabledTrailmarks(rows, trailmarks, adapter)).catch(console.error).finally(() => { running = false; });
+    }, 60_000);
+    expire.unref();
+    return () => clearInterval(expire);
 }
