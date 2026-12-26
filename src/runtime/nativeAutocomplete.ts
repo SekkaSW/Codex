@@ -1,8 +1,9 @@
 import { assertContactCreationContext, contactRequirement } from './contactPermissions.js';
 import type { RuntimeRepositories } from './bot.js';
 import { requireTier } from './interactions.js';
-import { requireFeature } from './features.js';
+import { requireFeature, disabledAction } from './features.js';
 import { panelRequirement } from './panels.js';
+import { commandDefinitions } from './commands.js';
 /** Suggestions are a guild-scoped convenience; handlers always revalidate on submission. */
 export async function autocompleteNative(i: any, store: RuntimeRepositories): Promise<void> {
     try {
@@ -12,7 +13,10 @@ export async function autocompleteNative(i: any, store: RuntimeRepositories): Pr
             return;
         }
         const system = i.commandName === config.commandNamespace ? i.commandName : i.commandName === 'promotion' ? 'advancement' : i.commandName === 'apprenticeship' ? 'mentorship' : i.commandName;
-        const module = ({ atlas: 'atlas', briefing: 'briefings', patrol: 'patrols', supply: 'supply' } as const)[system as 'atlas'];
+        const action = i.options.getSubcommand();
+        const command = (commandDefinitions(config.commandNamespace) as any[]).find(c => c.name === i.commandName);
+        if (!command?.options?.some((s: any) => s.name === action) || disabledAction(config, system, action)) { await i.respond([]); return; }
+        const module = ({ briefing: 'briefings', patrol: 'patrols', supply: 'supply' } as const)[system as 'briefing' | 'patrol' | 'supply'];
         if (module && !config.modules[module]) {
             await i.respond([]);
             return;

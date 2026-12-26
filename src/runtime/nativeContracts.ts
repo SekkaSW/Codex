@@ -225,17 +225,6 @@ export const nativeContracts = [
     ]
   },
   {
-    "name": "atlas",
-    "description": "Connect the Field Atlas to your Member Trailmarks.",
-    "options": [
-      {
-        "type": 1,
-        "name": "link",
-        "description": "Create a temporary code to link your Atlas device to Discord."
-      }
-    ]
-  },
-  {
     "name": "briefing",
     "description": "Collect your briefing or send a Headquarters dispatch.",
     "options": [
@@ -1703,11 +1692,6 @@ export const nativeContracts = [
             "type": 11,
             "name": "screenshot",
             "description": "Optional location screenshot."
-          },
-          {
-            "type": 3,
-            "name": "atlas_location_id",
-            "description": "Optional future Atlas location UUID."
           }
         ]
       },
@@ -1751,16 +1735,6 @@ export const nativeContracts = [
             "description": "Remove the current screenshot."
           },
           {
-            "type": 3,
-            "name": "atlas_location_id",
-            "description": "Set or replace the Atlas location UUID."
-          },
-          {
-            "type": 5,
-            "name": "clear_atlas",
-            "description": "Remove the Atlas location UUID."
-          },
-          {
             "type": 5,
             "name": "pinned",
             "description": "Pin or unpin this Trailmark at the top of the panel."
@@ -1787,40 +1761,6 @@ export const nativeContracts = [
             "type": 3,
             "name": "trailmark",
             "description": "Trailmark to deactivate.",
-            "required": true,
-            "autocomplete": true
-          }
-        ]
-      },
-      {
-        "type": 1,
-        "name": "set-atlas",
-        "description": "Set or replace a Trailmark Atlas location UUID.",
-        "options": [
-          {
-            "type": 3,
-            "name": "trailmark",
-            "description": "Trailmark to update.",
-            "required": true,
-            "autocomplete": true
-          },
-          {
-            "type": 3,
-            "name": "atlas_location_id",
-            "description": "Atlas location UUID.",
-            "required": true
-          }
-        ]
-      },
-      {
-        "type": 1,
-        "name": "clear-atlas",
-        "description": "Remove a Trailmark Atlas location UUID.",
-        "options": [
-          {
-            "type": 3,
-            "name": "trailmark",
-            "description": "Trailmark to update.",
             "required": true,
             "autocomplete": true
           }

@@ -3,8 +3,8 @@ import { supplyCommand } from './supplyCommands.js';
 import { SlashCommandBuilder } from "discord.js";
 const subcommands: Record<string, string[]> = {
     advancement: ['setup','eligible','status','open','close','approve','deny','ballots'],
-    trailmark: ["panel", "leave", "list", "sessions", "create", "edit", "deactivate", "set-atlas", "clear-atlas", "report"],
-    atlas: ["link", "unlink", "status"], roster: ["info", "assignments", "audit", "inactive-review", "sync-member", "sync-all", "status", "retire-left", "note"],
+    trailmark: ["panel", "leave", "list", "sessions", "create", "edit", "deactivate", "report"],
+    roster: ["info", "assignments", "audit", "inactive-review", "sync-member", "sync-all", "status", "retire-left", "note"],
     recruit: ["invite", "welcome"], funds: ["deposit", "spend", "set-balance", "refresh-summary", "balance", "history", "undo-last", "monthly"],
     intel: ["set-hq", "topic-add", "topic-edit", "topic-list", "catchall-set", "catchall-clear", "refresh", "repair-reporters", "backfill"],
     strongbox: ["submit", "history"], reference: ["get", "list"], supply: ["create", "log", "undo-last", "redistribute", "status", "contributors", "refresh", "close", "reopen", "cancel"],
@@ -12,7 +12,8 @@ const subcommands: Record<string, string[]> = {
     contact: ["setup", "repair", "create", "create-group", "edit", "list", "link-member", "unlink-member", "archive"], vote: ["open", "close", "audit"], briefing: ["setup", "send", "settings"],
     assignment: ["open", "claim", "close", "cancel", "set-member", "clear-member", "sync-roles"], patrol: ["suggest", "list", "resolve"], alliance: ["setup", "sync", "status", "group-add", "group-topics", "group-remove", "headquarters-remove"]
 };
-export const genericCommandNames = ["ping", "help", "server", "promotion", "apprenticeship", ...Object.keys(subcommands)] as const;
+export const retiredCommandNames = ['atlas'] as const;
+export const genericCommandNames = ["ping", "help", "server", "promotion", "apprenticeship", ...retiredCommandNames, ...Object.keys(subcommands)] as const;
 export function commandDefinitions(namespace?: string): unknown[] {
     const commands: any[] = [new SlashCommandBuilder().setName("ping").setDescription("Check Codex availability")];
     if (namespace !== 'help') commands.push(new SlashCommandBuilder().setName('help').setDescription('Open your Codex feature guide'));
@@ -71,12 +72,12 @@ function workflowCommand(name:string):any {
 }
 function intelligenceCommand(name:string):any {
  const c=new SlashCommandBuilder().setName(name).setDescription('Intelligence reports and local Contacts');
- const names=name==='intel'?[...subcommands.intel!,'reports','deliver','link-report','recover-delivery']:[...subcommands.contact!,'group-members'];
+ const names=name==='intel'?[...subcommands.intel!,'report','reports','deliver','link-report','recover-delivery']:[...subcommands.contact!,'group-members'];
  for(const action of names)c.addSubcommand((s:any)=>{s.setName(action).setDescription(action.replaceAll('-',' '));if(action==='catchall-set')s.addChannelOption((o:any)=>o.setName('channel').setDescription('Local catch-all text channel').setRequired(true).addChannelTypes(0));if(action==='backfill'||action==='repair')s.addIntegerOption((o:any)=>o.setName('page').setDescription('Batch page, starting at zero').setMinValue(0));if(action==='recover-delivery')for(const key of ['key','message'])s.addStringOption((o:any)=>o.setName(key).setDescription(key==='key'?'Delivery key from recovery error':'Original bot message ID').setRequired(true).setMaxLength(150));return s;});return c;
 }
 function fieldCommand(name:string):any {
  const c=new SlashCommandBuilder().setName(name).setDescription(name==='advancement'?'Advancement cases and ballots':'Trailmark access and field information');
- const names=name==='advancement'?['setup','eligible','status','open','close','approve','deny','ballots']:['panel','leave','list','sessions','create','edit','deactivate','set-atlas','clear-atlas','report','hq','repair','configure'];
+ const names=name==='advancement'?['setup','eligible','status','open','close','approve','deny','ballots']:['panel','leave','list','sessions','create','edit','deactivate','report','hq','repair','configure'];
  for(const action of names)c.addSubcommand((s:any)=>{s.setName(action).setDescription(action.replaceAll('-',' '));if(name==='trailmark'&&action==='sessions')s.addIntegerOption((o:any)=>o.setName('page').setDescription('Page of up to 100 sessions, starting at zero').setMinValue(0));if(name==='advancement'&&['open','eligible'].includes(action))s.addUserOption((o:any)=>o.setName('member').setDescription('Candidate').setRequired(true));if(name==='advancement'&&action==='setup'){s.addStringOption((o:any)=>o.setName('voter-tier').setDescription('Minimum voter permission tier').setRequired(true).addChoices(...['BASELINE','LEVEL_1','LEVEL_2','LEVEL_3','LEVEL_4'].map(v=>({name:v,value:v}))));s.addIntegerOption((o:any)=>o.setName('minimum-yes').setDescription('Minimum affirmative votes; majority is also required').setRequired(true).setMinValue(1).setMaxValue(10000));}return s;});return c;
 }
 function memberCommand(name: string): any {

@@ -1,6 +1,6 @@
 # Codex
 
-Codex is a configuration-driven Discord organization-management and field-information framework. It separates ranks, permission tiers, appointed duties, and arbitrary assignment dimensions rather than prescribing one organization's vocabulary.
+Codex is a configuration-driven Discord organization-management and reporting bot. It separates ranks, permission tiers, appointed duties, and arbitrary assignment dimensions rather than prescribing one organization's vocabulary. This release is Discord-only: Atlas integration has been removed, and Trailmarks are optional.
 
 ## Installation
 
@@ -12,7 +12,9 @@ Use Node 22+, run `npm install`, apply SQL files in `migrations/` to PostgreSQL/
 
 Permission labels are Recruit, Member, Advanced Member, Advisors and Leader; they retain the existing internal authorization meanings and are separate from ranks. Enter ranks as a comma-separated list, then choose each rank's role and permission level together. Progression supports named branches or a simple starting rank and successive next-rank choices. Enter duties and assignment entries as lists too. Codex creates new, permission-free duty roles only after final confirmation. Assignment role synchronization remains in Detailed Editor.
 
-Intelligence and Trailmarks are independently optional. Existing guilds retain both enabled after upgrade. Disabled features disappear from relevant dashboards and stop provisioning and workers, while historical records and resources remain. Disabling Trailmarks closes temporary access during confirmation before stopping workers. Atlas can remain enabled for linking and map use while its Trailmark-dependent features are unavailable.
+Intelligence and Trailmarks are independently optional. New setup drafts start with Trailmarks off and ask for an explicit choice. Existing servers retain their saved choice; older configurations without a Trailmarks flag remain enabled for compatibility. Disable Trailmarks through `/server setup` if an existing server should stop using them. Disabled features disappear from relevant dashboards and stop provisioning and workers, while historical records and channels remain. Disabling Trailmarks closes temporary access during confirmation before stopping workers and also disables Patrol, which depends on Trailmarks.
+
+With Intelligence enabled and Trailmarks off, `/intel report` opens a Discord report form. Active organization members with Recruit / BASELINE access can submit directly to the topic/catch-all pipeline, without a Trailmark or HQ visit. Contacts, classification, local publication and authorized bridges continue to work. The configured confidentiality marker still prevents cross-server transfer.
 
 Every answer saves an owner-scoped, revision-checked, seven-day draft. Back retains values; optional duties offer Skip; Cancel discards only the draft. Resume continues after restart. Edit Section offers targeted settings within the six sections, plus View Saved, Repair and Detailed Editor. Only **Confirm Setup** applies configuration, creates duty roles and provisions channels. Repair uses stored IDs and respects disabled features without renaming, moving or deleting healthy resources. See the [refinement report](docs/SERVER_SETUP_REFINEMENT.md).
 
@@ -38,9 +40,9 @@ Neutral permissions are hierarchical from `BASELINE` through `LEVEL_4`; any numb
 
 ## Channels and optional features
 
-Every managed category/channel is recorded by guild and logical key. Dynamic Trailmark and report-topic records use owned keys. Briefings, patrols, supply, and Atlas are per-server switches: only Briefings adds `dispatch-desk`; only Atlas adds `atlas`; patrols need no channel; supply shares assignments.
+Every managed category/channel is recorded by guild and logical key. Dynamic Trailmark and report-topic records use owned keys. Briefings, Patrol, Supply, Intelligence and Trailmarks are per-server switches. Briefings adds `dispatch-desk`; Patrol needs enabled Trailmarks and no separate channel; Supply shares assignments. No Atlas channel is created or repaired.
 
-Trailmarks retain private sessions, reports, HQ designation, and Atlas association at the service boundary. Intelligence always includes a catch-all, supports keyword topics, and keeps Contacts as a forum. Reports containing the server's case-insensitive confidentiality marker remain fully available locally but bridge dispatch must reject them.
+When enabled, Trailmarks provide private sessions, reports and HQ designation. When Intelligence is enabled, it includes a catch-all, supports keyword topics, and keeps Contacts as a forum. Reports containing the server's case-insensitive confidentiality marker remain fully available locally but bridge dispatch must reject them.
 
 ## Reconfiguration
 
@@ -52,15 +54,15 @@ Run `npm test`, `npm run typecheck`, and `npm run lint`. Build with `npm run bui
 
 ## Production implementation
 
-The runtime uses Discord.js interactions, a Supabase service-role repository, ID-based resource repair, and multi-guild background-job boundaries. Apply pending migrations in order through `014_native_workflow_contracts.sql` before running this version. Run one active writer for each guild; see [deployment and recovery](docs/DEPLOYMENT.md). The test suite exercises the production handlers with Discord fakes and applies the real migrations to a local PostgreSQL engine. Retained service behavior and known implementation limits are tracked in [the feature matrix](docs/FEATURE_MATRIX.md); Atlas and the unchanged Skyrim bridge boundary are documented separately in [Atlas compatibility](docs/ATLAS_COMPATIBILITY.md).
+The runtime uses Discord.js interactions, a Supabase service-role repository, ID-based resource repair, and multi-guild background-job boundaries. Apply pending migrations in order through `015_discord_only.sql` before running this version. Run one active writer for each guild; see [deployment and recovery](docs/DEPLOYMENT.md). The test suite exercises the production handlers with Discord fakes and applies the real migrations to a local PostgreSQL engine. Retained service behavior and known implementation limits are tracked in [the feature matrix](docs/FEATURE_MATRIX.md). [Atlas retirement](docs/ATLAS_COMPATIBILITY.md) explains the preserved archive and removed integration boundary.
 
 ## Advancement and field access
 
-Apply migration `005_advancement_trailmarks.sql` for `/advancement` ballots and the full `/trailmark` lifecycle. Reviewers configure/open/close/approve/deny advancement cases; members vote through selectors. Trailmark panels grant timed, durable access, `leave` revokes it, and restart-safe background reconciliation expires sessions. Reports retain local confidentiality and distinguish HQ origin from pending delivery. See deployment documentation for permissions and recovery.
+Advancement remains available independently of Trailmarks. Reviewers configure/open/close/approve/deny advancement cases; members vote through selectors. When Trailmarks are enabled, their panels grant timed, durable access, `leave` revokes it, and restart-safe background reconciliation expires sessions. Reports retain local confidentiality and distinguish HQ origin from pending delivery. `/trailmark leave` remains a cleanup route after disable and only revokes the caller's remaining access. See deployment documentation for permissions and recovery.
 
 ## Intelligence and Contacts
 
-Use /trailmark report for structured capture, /intel deliver while holding an active HQ session, and topic/catch-all publication. /intel topic-add/topic-edit, /contact create/create-group/group-members, and /intel link-report provide the local workflow. Apply migration 006 before using these commands. See deployment notes for uncertain-delivery recovery.
+With Trailmarks enabled, use `/trailmark report` for structured capture and `/intel deliver` while holding an active HQ session. With Trailmarks disabled, use `/intel report`; an active synchronized member record and BASELINE access are required. Saved reports can be published through `/intel deliver` by their author/reporter or Advisors without an HQ session. `/intel topic-add`, `/intel topic-edit`, `/contact create`, `/contact create-group`, `/contact group-members`, and `/intel link-report` provide the local workflow in either mode. Contact creation remains Member / LEVEL_1; administration remains Advisors / LEVEL_3. See deployment notes for uncertain-delivery recovery.
 
 ## Cross-server intelligence
 
@@ -70,9 +72,9 @@ Native bridges connect configured Discord guilds on the same Codex installation.
 
 Apply migration 008 for Strongbox, duty applications, mentorship, general voting, recruitment and the assignment board. /strongbox setup verifies private HQ review access. /application setup enables a configurable question for configured duties. /mentorship manages persisted requests and relationships. /vote opens durable polls with permission snapshots; /assignment open creates board items distinct from member assignment groups. Funds mutations and /funds refresh-summary maintain the stored public summary message.
 
-## Optional systems and Atlas
+## Optional Discord systems
 
-Apply migrations 009 and 010. Enable Supply, Briefings, Patrol or Atlas using /server setup. Supply records contributions, undo and allocations on the assignments resource. Briefings use dispatch-desk; Patrol suggests configured active Trailmarks without provisioning another channel. Reference entries support /reference edit/get/list. Atlas links expire in ten minutes and guild-scoped workers run approximately every five seconds. See ATLAS_COMPATIBILITY.md for exact bot RPCs, service-role security, browser limitations and unchanged Skyrim protocol.
+Enable Supply, Briefings, Intelligence or Trailmarks using `/server setup`. Supply records contributions, undo and allocations on the assignments resource. Briefings use dispatch-desk; optional Patrol suggests configured active Trailmarks and requires that system to be enabled. Reference entries support `/reference edit`, `/reference get` and `/reference list`. Atlas commands, map metadata controls, linking, polling, position/presence sync and active RPCs have been removed. Earlier migrations remain in the upgrade chain; migration 015 retires the integration without deleting historical report or map records. No companion website or Skyrim plugin is needed for this bot.
 
 ## Native Wayfinder command restoration
 

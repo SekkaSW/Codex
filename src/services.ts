@@ -5,7 +5,7 @@ import { classifyReport, isConfidential, mayTransfer, nativeAdapter, type CodexR
 export interface Clock { now(): Date }
 export const systemClock: Clock = { now: () => new Date() };
 
-export interface Trailmark { id: string; guildId: string; slug: string; name: string; channelId: string; active: boolean; isHeadquarters: boolean; pinned: boolean; location?: string; atlasId?: string }
+export interface Trailmark { id: string; guildId: string; slug: string; name: string; channelId: string; active: boolean; isHeadquarters: boolean; pinned: boolean; location?: string }
 export interface TrailmarkSession { id: string; guildId: string; trailmarkId: string; memberId: string; expiresAt: string; active: boolean }
 export interface TrailmarkStore { listActiveSessions(guildId?: string): Promise<TrailmarkSession[]>; saveSession(session: TrailmarkSession): Promise<void>; deactivateSession(id: string): Promise<void> }
 export class TrailmarkService {
@@ -109,18 +109,5 @@ export class MemberService {
   assign(rows: MemberAssignment[], next: MemberAssignment, entries: AssignmentEntry[], group: AssignmentGroup) { return assignMember(rows, next, entries, group); }
 }
 
-export interface AtlasRequest { id: string; guildId: string; memberId: string; trailmarkId: string }
-export interface AtlasDrop extends AtlasRequest { payload: unknown }
-export interface AtlasGateway { createLinkCode(guildId: string, memberId: string, expiresAt: string): Promise<string>; claimAccess(guildId: string): Promise<AtlasRequest[]>; completeAccess(id: string, ok: boolean, detail?: string): Promise<void>; claimDrops(guildId: string): Promise<AtlasDrop[]>; completeDrop(id: string, ok: boolean, detail?: string): Promise<void> }
-export class AtlasService {
-  constructor(private readonly gateway: AtlasGateway, private readonly clock: Clock = systemClock) {}
-  async link(guildId: string, memberId: string, eligible: boolean): Promise<string> { if (!eligible) throw new Error("Trailmark eligibility is required"); return this.gateway.createLinkCode(guildId, memberId, new Date(this.clock.now().getTime()+600_000).toISOString()); }
-  async poll(guildId: string, enabled: boolean, grant: (request: AtlasRequest)=>Promise<void>, drop: (request: AtlasDrop)=>Promise<void>): Promise<{access:number;drops:number}> {
-    if (!enabled) return {access:0,drops:0}; const access = await this.gateway.claimAccess(guildId); const drops = await this.gateway.claimDrops(guildId);
-    for (const request of access) { try { await grant(request); await this.gateway.completeAccess(request.id,true); } catch (error) { await this.gateway.completeAccess(request.id,false,String(error)); } }
-    for (const request of drops) { try { await drop(request); await this.gateway.completeDrop(request.id,true); } catch (error) { await this.gateway.completeDrop(request.id,false,String(error)); } }
-    return {access:access.length,drops:drops.length};
-  }
-}
 export function enabledModules<T>(configs: Array<{guildId:string;modules:Record<ModuleKey,boolean>}>, module: ModuleKey): string[] { return configs.filter(config=>config.modules[module]).map(config=>config.guildId); }
 export { isConfidential };

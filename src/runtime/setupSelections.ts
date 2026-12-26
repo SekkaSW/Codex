@@ -3,8 +3,8 @@ import { validateRankGraph, type StoredSetupDraft } from '../setup.js';
 import { featureDescriptions } from './setupRefinement.js';
 export interface PendingSelection { scope: string; kind: string; review: boolean; roles?: string[]; role?: string; tier?: PermissionTier; targets?: string[]; features?: string[] }
 const kinds = ['permissions', 'rank-config', 'progress-next', 'features'];
-const featureKeys = ['briefings','patrols','supply','atlas'] as const;
-const featureLabels = ['Briefings','Patrol','Supply','Atlas'];
+const featureKeys = ['briefings','patrols','supply'] as const;
+const featureLabels = ['Briefings','Patrol','Supply'];
 function scope(d: StoredSetupDraft) { const g=d.editor!.refinement!; return [g.step,g.index,g.branch,g.source].join('/'); }
 function pending(d: StoredSetupDraft): PendingSelection {
  const g=d.editor!.refinement!, c=d.organization!;
@@ -42,7 +42,7 @@ export function selectionView(d:StoredSetupDraft):any|undefined {
   if(all.length>25)row(...(g.page?[button('previous','Previous')]:[]),...(all.length>(g.page+1)*25?[button('next','Next')]:[]));
  }else{
   text='Which optional features would you like to enable?\n\n'+Object.values(featureDescriptions).join('\n\n');
-  row({type:3,custom_id:id('features'),placeholder:'Optional Features',min_values:0,max_values:4,options:featureKeys.map((value,n)=>({value,label:featureLabels[n],default:p.features?.includes(value)}))});row(button('none','No Optional Features'));
+  row({type:3,custom_id:id('features'),placeholder:'Optional Features',min_values:0,max_values:3,options:featureKeys.map((value,n)=>({value,label:featureLabels[n],default:p.features?.includes(value)}))});row(button('none','No Optional Features'));
  }
  row(button('back','Back'),button('sections','Edit Section'),{...button('cancel','Cancel'),custom_id:`setup:${d.revision}:cancel`,style:4});
  return {content:`${g.notice?g.notice+'\n\n':''}${text}`.slice(0,1900),components:rows,allowedMentions:{parse:[]}};
@@ -65,7 +65,10 @@ export async function answerSelection(d:StoredSetupDraft,action:string,i:any):Pr
    if(p.targets!.some(id=>id===g.source||!c.ranks.some(r=>r.id===id)))throw new Error('Choose other ranks in this group.');
    try{validateRankGraph(c.ranks.map(r=>r.id),[...c.edges.filter(e=>e.branchId!==g.branch||e.fromRankId!==g.source),...p.targets!.map(toRankId=>({guildId:d.guildId,branchId:g.branch!,fromRankId:g.source!,toRankId}))]);}catch{throw new Error('Choose a progression that does not loop back to an earlier rank.');}
   }
-  if(g.step==='features'&&p.features!.some(k=>!featureKeys.includes(k as any)))throw new Error('Choose listed optional features.');
+  if(g.step==='features'){
+   if(p.features!.some(k=>!featureKeys.includes(k as any)))throw new Error('Choose listed optional features.');
+   if(p.features!.includes('patrols')&&d.featureChoices?.trailmarks&&d.config.modules?.trailmarks===false)throw new Error('Patrol needs Trailmarks. Enable Trailmarks in Channels first, or leave Patrol off.');
+  }
  };
  if(action==='change'&&p.review){p.review=false;g.pending=p;return true;}
  if(action==='accept'&&p.review){

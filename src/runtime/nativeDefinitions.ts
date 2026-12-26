@@ -65,7 +65,7 @@ export function buildNative(name: string, contractName = name) {
     return c;
 }
 // This list expands only when the corresponding production handler consumes the native contract.
-export const restoredNativeSystems = new Set(['advancement', 'briefing', 'patrol', 'ping', 'funds', 'atlas', 'roster', 'recruit', 'strongbox', 'duty', 'application', 'contact', 'intel', 'trailmark', 'vote', 'assignment', 'reference', 'mentorship']);
+export const restoredNativeSystems = new Set(['advancement', 'briefing', 'patrol', 'ping', 'funds', 'roster', 'recruit', 'strongbox', 'duty', 'application', 'contact', 'intel', 'trailmark', 'vote', 'assignment', 'reference', 'mentorship']);
 export function restoreNativeDefinitions(current: any[], namespace?: string): any[] {
     const result = current.map(c => {
         if (c.name !== namespace && !restoredNativeSystems.has(c.name))

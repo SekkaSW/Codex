@@ -2,9 +2,9 @@ import { commandNameQuestion, normalizeSetupCommand, setupAreaLabels, permission
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { emptyOrganization, validateOrganization, type AdministrationStore } from '../administration.js';
 import { permissionLabels, permissionTiers, type ServerConfig } from '../domain.js';
-import { configuredResources } from '../resources.js';
+import { configuredResources, retiredResource } from '../resources.js';
 import { DiscordProvisioner } from './discordProvisioner.js';
-import { beginSetup, preview, validateForConfirmation, type StoredSetupDraft } from '../setup.js';
+import { beginSetup, normalizeSetupDraft, preview, validateForConfirmation, type StoredSetupDraft } from '../setup.js';
 import { answerConversation, beginConversation, conversationView } from './setupConversation.js';
 import { beginRefinement, answerRefinement, refinementView, refinementSummary } from './setupRefinement.js';
 import { provisionDuties, type DutyCreationStore } from './dutyProvisioning.js';
@@ -34,9 +34,9 @@ export class SetupWizard {
             throw new Error('Another administrator owns the active setup draft');
         const existing = await this.store.load(guildId);
         if (!d) {
-            d = { ...beginSetup(existing), guildId, ownerId, updatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(), organization: existing ? await this.store.organization(guildId) : emptyOrganization(), editor: { section: 'identity', page: 0 } };
+            d = { ...beginSetup(existing), guildId, ownerId, featureChoices: existing ? { intelligence: true, trailmarks: true } : {}, updatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(), organization: existing ? await this.store.organization(guildId) : emptyOrganization(), editor: { section: 'identity', page: 0 } };
             d.config.guildId = guildId;
-            d.config.modules ??= { briefings: false, patrols: false, supply: false, atlas: false };
+            d.config.modules ??= { briefings: false, patrols: false, supply: false, trailmarks: false };
             d.config.confidentialityMarker ??= '[CONFIDENTIAL]';
             if (this.refined) { d.refinedSetup = true; beginRefinement(d, !!existing); } else beginConversation(d, existing ? 'sections' : 'identity');
             await this.store.saveSetupDraft(d);
@@ -47,6 +47,7 @@ export class SetupWizard {
             d.revision++;
             await this.store.saveSetupDraft(d);
         }
+        if (normalizeSetupDraft(d, existing)) { d.revision++; d.updatedAt = new Date().toISOString(); await this.store.saveSetupDraft(d); }
         if (this.refined && !d.refinedSetup) { d.refinedSetup = true; beginRefinement(d, !!existing); d.editor!.refinement!.step = 'sections'; d.revision++; await this.store.saveSetupDraft(d); }
         if (resumed) return { content: `You have an unfinished setup from ${Math.max(0, Math.floor((Date.now() - Date.parse(d.updatedAt)) / 60000))} minutes ago. Your answers are saved.`, components: [row(button(`setup:${d.revision}:resume`, 'Resume', 1), button(`setup:${d.revision}:restart`, 'Start Over'), button(`setup:${d.revision}:progress`, 'View Progress'), button(`setup:${d.revision}:cancel`, 'Cancel', 4))], ephemeral: true };
         return { ...this.render(d), ephemeral: true };
@@ -63,6 +64,12 @@ export class SetupWizard {
             throw new Error('This setup panel is stale. Run /server setup to resume the latest draft');
         d.organization ??= emptyOrganization();
         d.editor ??= { section: d.stage, page: 0 };
+        if (normalizeSetupDraft(d, await this.store.load(guildId))) {
+            d.revision++;
+            d.updatedAt = new Date().toISOString();
+            await this.store.saveSetupDraft(d);
+            throw new Error('This setup draft has been upgraded. Resume to review the current questions.');
+        }
         return d;
     }
     async handle(i: any): Promise<void> {
@@ -149,13 +156,15 @@ export class SetupWizard {
             return;
         }
         if (action === 'confirm') {
+            if (d.config.modules?.trailmarks === false) d.config.modules.patrols = false;
             validateForConfirmation(d);
             validateOrganization(d.guildId, c);
-            if (d.refinedSetup && !(await this.store.load(d.guildId)) && (!c.ranks.length || typeof d.config.modules.intelligence !== 'boolean' || typeof d.config.modules.trailmarks !== 'boolean' || ['BOT_COMMANDS','BOT_LOGS'].some(key => !c.resources.some(r => r.key === key) && !c.additionalResources.some(r => r.key === key)))) throw new Error('Complete ranks, command/log destinations, and Intelligence/Trailmark choices before confirming.');
+            if (d.refinedSetup && !(await this.store.load(d.guildId)) && (!c.ranks.length || typeof d.config.modules.intelligence !== 'boolean' || typeof d.config.modules.trailmarks !== 'boolean' || d.featureChoices?.trailmarks !== true || ['BOT_COMMANDS','BOT_LOGS'].some(key => !c.resources.some(r => r.key === key) && !c.additionalResources.some(r => r.key === key)))) throw new Error('Complete ranks, command/log destinations, and Intelligence/Trailmark choices before confirming.');
             await i.deferUpdate();
             const stored = await this.store.organization(d.guildId);
-            const selectedKeys = new Set(d.resourceSelections ?? []);
-            c.resources = [...stored.resources.filter(r => !selectedKeys.has(r.key)), ...c.resources.filter(r => selectedKeys.has(r.key))];
+            const enabledKeys = new Set(this.specs(d).map(r => r.key));
+            const selectedKeys = new Set((d.resourceSelections ?? []).filter(key => enabledKeys.has(key as any)));
+            c.resources = [...stored.resources.filter(r => !retiredResource(r) && !selectedKeys.has(r.key)), ...c.resources.filter(r => selectedKeys.has(r.key))];
             await this.validateDiscord(i.guild, c, selectedKeys);
             if (d.managedDuties?.length) {
                 if (!this.store.managedDuty) throw new Error('Setup duty provisioning is unavailable. Apply the setup refinement migration.');
@@ -295,7 +304,11 @@ export class SetupWizard {
             c.edges.push(...i.values.map((toRankId: string) => ({ guildId: d.guildId, branchId, fromRankId, toRankId })));
         }
         else if (action === 'modules') {
-            d.config.modules = { ...d.config.modules, briefings: i.values.includes('briefings'), patrols: i.values.includes('patrols'), supply: i.values.includes('supply'), atlas: i.values.includes('atlas') };
+            const listed = ['briefings', 'patrols', 'supply', 'intelligence', 'trailmarks'];
+            if (i.values.some((key: string) => !listed.includes(key))) throw new Error('Choose listed optional features.');
+            if (i.values.includes('patrols') && !i.values.includes('trailmarks')) throw new Error('Patrol requires Trailmarks. Select both, or leave Patrol off.');
+            d.config.modules = { briefings: i.values.includes('briefings'), patrols: i.values.includes('patrols'), supply: i.values.includes('supply'), intelligence: i.values.includes('intelligence'), trailmarks: i.values.includes('trailmarks') };
+            d.featureChoices = { intelligence: true, trailmarks: true };
         }
         else if (action === 'channel') {
             const spec = this.specs(d).find(x => x.key === selected);
@@ -310,7 +323,7 @@ export class SetupWizard {
                 c.resources.push({ guildId: d.guildId, key: spec.key, discordId: id, kind: spec.kind });
         }
         d.config.guildId = d.guildId;
-        d.config.modules ??= { briefings: false, patrols: false, supply: false, atlas: false };
+        d.config.modules ??= { briefings: false, patrols: false, supply: false, trailmarks: false };
         d.config.confidentialityMarker ??= '[CONFIDENTIAL]';
         d.stage = e.section === 'preview' ? 'preview' : sectionStage(e.section);
         d.revision++;
@@ -331,7 +344,7 @@ export class SetupWizard {
             return c.additionalResources.map(x => ({ id: x.key, name: x.name, rename: (name: string) => { x.name = name; } }));
         return rows.map(x => ({ id: x.id, name: x.name, rename: (name: string) => { x.name = name; } }));
     }
-    private specs(d: StoredSetupDraft) { return [...configuredResources(d.config.modules ?? { briefings: false, patrols: false, supply: false, atlas: false }, d.organization!.additionalResources).filter(r => !['BOT_COMMANDS','BOT_LOGS'].includes(r.key)), { key: 'BOT_COMMANDS' as const, name: 'Command destination', kind: 'CHANNEL' as const }, { key: 'BOT_LOGS' as const, name: 'Log destination', kind: 'CHANNEL' as const }]; }
+    private specs(d: StoredSetupDraft) { return [...configuredResources(d.config.modules ?? { briefings: false, patrols: false, supply: false, trailmarks: false }, d.organization!.additionalResources).filter(r => !['BOT_COMMANDS','BOT_LOGS'].includes(r.key)), { key: 'BOT_COMMANDS' as const, name: 'Command destination', kind: 'CHANNEL' as const }, { key: 'BOT_LOGS' as const, name: 'Log destination', kind: 'CHANNEL' as const }]; }
     private remove(d: StoredSetupDraft): void {
         const c = d.organization!, id = d.editor!.selected, s = d.editor!.section;
         if (s === 'ranks') {
@@ -367,7 +380,10 @@ export class SetupWizard {
             if (e.conversation.step === 'sections') payload.components.push(row(button(id('view'), 'View Saved'), button(id('repair'), 'Repair'), button(id('advanced'), 'Detailed Editor')));
             return payload;
         }
-        if (e.conversation && s === 'preview') return { content: this.summary(d).slice(0,1700) + '\nConfirm Setup applies these changes and provisions resources. Review removals carefully: affected members may need synchronization. Full details are attached.', components: [row(button(id('guide-back'), 'Back'), button(id('guide-sections'), 'Edit Section'), button(id('confirm'), 'Confirm Setup', 3), button(id('cancel'), 'Cancel', 4))], files: [{ attachment: Buffer.from(this.fullSummary(d)), name: 'configuration-preview.txt' }], allowedMentions: { parse: [] } };
+        if (e.conversation && s === 'preview') {
+            const notice = e.conversation.notice ? e.conversation.notice + '\n\n' : '';
+            return { content: (notice + this.summary(d)).slice(0,1700) + '\nConfirm Setup applies these changes and provisions resources. Review removals carefully: affected members may need synchronization. Full details are attached.', components: [row(button(id('guide-back'), 'Back'), button(id('guide-sections'), 'Edit Section'), button(id('confirm'), 'Confirm Setup', 3), button(id('cancel'), 'Cancel', 4))], files: [{ attachment: Buffer.from(this.fullSummary(d)), name: 'configuration-preview.txt' }], allowedMentions: { parse: [] } };
+        }
         const components: any[] = [row(select(id('section'), 'Configuration area', sections.map(x => option(setupAreaLabels[x] ?? x, x))))];
         let content = `**Setup / Edit: ${setupAreaLabels[s] ?? s}** — changes are a durable draft until preview and confirmation.`;
         if (['identity', 'namespace', 'integration'].includes(s)) {
@@ -378,8 +394,11 @@ export class SetupWizard {
             content = this.summary(d) + '\nConfirm saves configuration and provisions resources.';
             components.push(row(button(id('confirm'), 'Confirm and provision', 3)));
         }
-        else if (s === 'modules')
-            components.push(row(select(id('modules'), 'Enabled Optional Features', ['briefings', 'patrols', 'supply', 'atlas'].map(x => ({ ...option(x, x), default: d.config.modules?.[x as keyof ServerConfig['modules']] ?? false })), 4, 0)));
+        else if (s === 'modules') {
+            content += '\nTrailmarks is optional. Patrol requires Trailmarks; Intelligence works with either choice.';
+            const features = { briefings: 'Briefings', patrols: 'Patrol', supply: 'Supply', intelligence: 'Intelligence', trailmarks: 'Trailmarks' };
+            components.push(row(select(id('modules'), 'Enabled Optional Features', Object.entries(features).map(([key, label]) => ({ ...option(label, key), default: d.config.modules?.[key as keyof ServerConfig['modules']] ?? false })), 5, 0)));
+        }
         else {
             let choices = this.entities(d).map(x => option(x.name, x.id));
             if (s === 'entries')

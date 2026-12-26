@@ -66,11 +66,12 @@ test('UX full conversation creates ranks, explicit edges, duties, assignment rul
     await f.act('guide-add'); await f.act('guide-answer', ['duty']); await f.act('guide-answer', [], 'Steward'); await f.act('guide-continue');
     await f.act('guide-add'); await f.act('guide-answer', [], 'Temples'); await f.act('guide-yes'); await f.act('guide-no'); await f.act('guide-yes'); await f.act('guide-answer', [], 'North'); await f.act('guide-answer', ['entry']); await f.act('guide-continue'); await f.act('guide-continue');
     assert.equal(f.draft.organization!.groups[0]!.required, true); assert.equal(f.draft.organization!.groups[0]!.multiple, false); assert.equal(f.draft.organization!.entries[0]!.roleId, 'entry');
-    await f.act('guide-answer', ['atlas', 'briefings']); assert.match(f.response.content, /atlas, briefings/);
+    await f.act('guide-answer', ['supply', 'briefings', 'intelligence']); assert.match(f.response.content, /supply, briefings, intelligence/);
     await f.act('guide-answer', ['commands']); await f.act('guide-continue');
     await f.act('guide-custom-name'); await f.act('guide-answer', [], 'Community'); await f.act('guide-continue');
-    while (f.draft.editor!.conversation!.step === 'resources') await f.act('guide-continue');
-    await f.act('guide-answer', [], '[LOCAL]'); assert.match(f.response.content, /Atlas is enabled/); await f.act('guide-continue');
+    for (let n = 0; n < 50 && f.draft.editor!.conversation!.step === 'resources' && f.draft.stage !== 'preview'; n++) await f.act('guide-continue');
+    assert.equal(f.draft.editor!.conversation!.step, 'integration');
+    await f.act('guide-answer', [], '[LOCAL]');
     assert.equal(f.draft.stage, 'preview'); assert.equal(f.provisions, 0); assert.equal(f.applied, 0); assert.ok(f.response.files[0].attachment.toString().includes('First -> Second'));
     assert.equal(f.draft.organization!.additionalResources.find(r => r.key === 'CORE_CATEGORY')!.name, 'Community');
     await f.act('confirm'); assert.equal(f.provisions, 1); assert.equal(f.applied, 1); assert.equal(f.draft, undefined);
@@ -99,7 +100,7 @@ test('UX large setup selectors and all navigation payloads stay within Discord l
     const f = wizardFixture(); const d: StoredSetupDraft = { guildId: 'g', ownerId: 'owner', config: fixtureConfig(), organization: emptyOrganization(), stage: 'identity', revision: 12, updatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60000).toISOString() };
     beginConversation(d, 'ranks'); d.organization!.ranks = Array.from({ length: 80 }, (_, n) => ({ id: `r${n}`, guildId: 'g', name: `Rank ${n}`, tier: 'BASELINE' }));
     assert.equal(conversationView(d).components[0].components[0].options.length, 25); d.editor!.page = 2; assert.equal(conversationView(d).components[0].components[0].options[0].value, 'r50');
-    for (const step of ['identity', 'namespace', 'permissions', 'ranks', 'rank-name', 'rank-role', 'rank-tier', 'rank-branch', 'rank-more', 'branches', 'branch-name', 'edge-from', 'edge-to', 'edge-more', 'duties', 'duty-role', 'duty-name', 'duty-more', 'groups', 'group-name', 'group-required', 'group-multiple', 'group-sync', 'entry-name', 'entry-role', 'entry-more', 'group-more', 'modules', 'resources', 'resource-name', 'integration', 'atlas', 'sections']) { d.editor!.conversation!.step = step; assertPayload(conversationView(d)); }
+    for (const step of ['identity', 'namespace', 'permissions', 'ranks', 'rank-name', 'rank-role', 'rank-tier', 'rank-branch', 'rank-more', 'branches', 'branch-name', 'edge-from', 'edge-to', 'edge-more', 'duties', 'duty-role', 'duty-name', 'duty-more', 'groups', 'group-name', 'group-required', 'group-multiple', 'group-sync', 'entry-name', 'entry-role', 'entry-more', 'group-more', 'modules', 'resources', 'resource-name', 'integration', 'sections']) { d.editor!.conversation!.step = step; assertPayload(conversationView(d)); }
     assert.equal(configuredResources(d.config.modules!, [{ key: 'CORE_CATEGORY', kind: 'CATEGORY', name: 'Custom' }]).filter(r => r.key === 'CORE_CATEGORY').length, 1);
     d.organization!.permissions=Array.from({length:200},(_,n)=>({guildId:'g',roleId:String(n).padStart(20,'0'),tier:'BASELINE'}));d.editor!.section='preview';assertPayload(f.wizard.render(d));
     assert.equal(f.provisions, 0);
@@ -116,7 +117,7 @@ test('UX conversation payload round-trips through the real setup RPC and rejects
 });
 
 function panelFixture(tier = 'BASELINE', admin = false) {
-    const config = { ...fixtureConfig(), modules: { atlas: true, supply: true, briefings: true, patrols: true } };
+    const config = { ...fixtureConfig(), modules: { supply: true, briefings: true, patrols: true } };
     const roles = new Map([['role', { id: 'role', name: 'Member' }]]);
     const member = { id: 'actor', roles: { cache: roles }, permissions: { has: () => admin } };
     const store: any = { async load() { return config; }, async list() { return []; }, async permissionRoles() { return [{ guildId: 'g', roleId: 'role', tier }]; }, async trailmark() { return []; }, async optional() { return []; }, async workflow() { return []; } };
@@ -124,7 +125,7 @@ function panelFixture(tier = 'BASELINE', admin = false) {
     const interaction = (customId?: string, values?: string[], text?: string): any => ({ id: crypto.randomUUID(), guildId: 'g', channelId: 'commands', user: { id: 'actor' }, client: { users: { async fetch(id: string) { return { id, username: 'Selected member' }; } } }, guild: { members: { async fetch() { return member; } }, roles: { async fetch(id?: string) { return id ? roles.get(id) : roles; } }, channels: { async fetch(id: string) { return { id, type: 0 }; } } }, memberPermissions: member.permissions, customId, values, deferred: false, isButton: () => !!customId && !values && text == null, isAnySelectMenu: () => !!values, isStringSelectMenu: () => !!values, isModalSubmit: () => text != null, isChatInputCommand: () => !customId, fields: { getTextInputValue: () => text }, async deferReply() { this.deferred = true; }, async reply(p: any) { assertPayload(p); response = p; }, async update(p: any) { assertPayload(p); response = p; }, async editReply(p: any) { assertPayload(p); response = p; }, async showModal(p: any) { response = p; } });
     return { store, config, roles, interaction, get response() { return response; } };
 }
-for (const system of ['trailmark', 'advancement', 'application', 'mentorship', 'assignment', 'intel', 'contact', 'funds', 'strongbox', 'vote', 'supply', 'briefing', 'patrol', 'reference', 'atlas', 'example', 'recruit', 'duty', 'roster', 'alliance']) {
+for (const system of ['trailmark', 'advancement', 'application', 'mentorship', 'assignment', 'intel', 'contact', 'funds', 'strongbox', 'vote', 'supply', 'briefing', 'patrol', 'reference', 'example', 'recruit', 'duty', 'roster', 'alliance']) {
     test(`UX ${system} dashboard dispatches visible production command contracts and paginates`, async () => {
         const f = panelFixture('LEVEL_3', true); let dispatched = 0;
         const actions = await availableActions(f.interaction(), f.store, f.config, system); assert.ok(actions.length);
@@ -154,10 +155,10 @@ for (const system of ['trailmark', 'advancement', 'application', 'mentorship', '
 test('UX normal-user panels hide staff actions and disabled modules; missing mappings fail closed', async () => {
     const f = panelFixture(); const names = async (s: string) => (await availableActions(f.interaction(), f.store, f.config, s)).map(a => a.name);
     assert.deepEqual(await names('application'), ['apply', 'withdraw', 'list']); assert.ok(!(await names('funds')).includes('deposit')); assert.deepEqual(await names('contact'), []); assert.deepEqual(await names('example'), []);
-    f.config.modules.atlas = false; assert.deepEqual(await names('atlas'), []); f.roles.clear(); assert.deepEqual(await names('trailmark'), ['leave']);
+    assert.deepEqual(await names('atlas'), []); f.roles.clear(); assert.deepEqual(await names('trailmark'), ['leave']);
 });
 test('UX help includes only currently available features and offers administrators server setup', async () => {
-    const f = panelFixture(); f.config.modules.atlas = false; await openPanel(f.interaction(), f.store, 'help');
+    const f = panelFixture(); await openPanel(f.interaction(), f.store, 'help');
     const options = f.response.components[0].components[0].options; assert.ok(options.some((o: any) => o.value === 'trailmark')); assert.ok(!options.some((o: any) => ['atlas', 'contact', 'roster'].includes(o.value)));
     const admin = panelFixture('BASELINE', true); await openPanel(admin.interaction(), admin.store, 'help'); assert.ok(admin.response.components.some((r: any) => r.components.some((c: any) => c.label === 'Server Setup')));
 });
@@ -229,7 +230,7 @@ test('UX panel runtime reaches the actual Funds reader and Strongbox submission 
     await route(f.interaction('ux:actor:action:strongbox:submit'),{} as any,f.store);assert.match(f.response.custom_id,/^flow:actor:strongbox:submit-save:/);assert.equal(f.response.components[0].components[0].custom_id,'body');
 });
 test('UX module-dependent resource name overrides never provision disabled optional resources', () => {
-    const resources=configuredResources(fixtureConfig().modules,[{key:'ATLAS',kind:'CHANNEL',name:'Map'},{key:'DISPATCH_DESK',kind:'CHANNEL',name:'Dispatches'}]);assert.ok(!resources.some(r=>r.key==='ATLAS'||r.key==='DISPATCH_DESK'));
+    const resources=configuredResources(fixtureConfig().modules,[{key:'ATLAS',kind:'CHANNEL',name:'Map'} as any,{key:'DISPATCH_DESK',kind:'CHANNEL',name:'Dispatches'}]);assert.ok(!resources.some(r=>String(r.key)==='ATLAS'||r.key==='DISPATCH_DESK'));
 });
 test('UX Review then Back returns to the question being reviewed and preserves its answer',async()=>{
     const f=wizardFixture();await f.start();await f.act('guide-answer',[],'Example');await f.act('guide-review');assert.equal(f.draft.stage,'preview');await f.act('guide-back');assert.equal(f.draft.editor!.conversation!.step,'namespace');assert.equal(f.draft.config.organizationName,'Example');

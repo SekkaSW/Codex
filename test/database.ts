@@ -13,4 +13,4 @@ export async function testDatabase(beforeMigration?:(db:PGlite,file:string)=>Pro
 }
 export const rankA='10000000-0000-4000-8000-000000000001',rankB='10000000-0000-4000-8000-000000000002',branch='10000000-0000-4000-8000-000000000003';
 export function fixtureOrganization(guildId='g') {const c=emptyOrganization();c.ranks=[{id:rankA,guildId,name:'First',tier:'BASELINE',roleId:'rank-a'},{id:rankB,guildId,name:'Second',tier:'BASELINE',roleId:'rank-b'}];c.branches=[{id:branch,name:'Branch'}];c.edges=[{guildId,branchId:branch,fromRankId:rankA,toRankId:rankB}];c.permissions=[{guildId,roleId:'voter',tier:'LEVEL_1'},{guildId,roleId:'admin',tier:'LEVEL_3'}];return c;}
-export const fixtureConfig=(guildId='g')=>({guildId,organizationName:'Example',commandNamespace:'example',confidentialityMarker:'[CONFIDENTIAL]',modules:{briefings:false,patrols:false,supply:false,atlas:false}});
+export const fixtureConfig=(guildId='g')=>({guildId,organizationName:'Example',commandNamespace:'example',confidentialityMarker:'[CONFIDENTIAL]',modules:{briefings:false,patrols:false,supply:false}});

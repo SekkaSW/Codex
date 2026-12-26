@@ -7,7 +7,7 @@ import { handleNativeWorkflow } from './nativeWorkflows.js';
 import { autocompleteNative } from './nativeAutocomplete.js';
 import { handleSupply, autocompleteSupply } from './supply.js';
 import { prepareFeatureChange } from './featureLifecycle.js';
-import { requireFeature, backgroundFeatures } from './features.js';
+import { requireFeature, backgroundFeatures, disabledAction } from './features.js';
 import { Client, Events, GatewayIntentBits, PermissionFlagsBits } from 'discord.js';
 import type { ServerConfig } from '../domain.js';
 import { configuredResources, repairResources, type Registry } from '../resources.js';
@@ -30,14 +30,13 @@ import {DurableSummary} from '../workflows.js';
 import {DiscordDurablePublisher} from './intelligenceDiscord.js';
 import {FundsService} from '../services.js';
 import {handleOptional,type OptionalRepositories} from './handlers/optional.js';
-import {AtlasRuntime,handleAtlas,type AtlasRepositories} from './atlas.js';
 import { openPanel, handlePanel } from './panels.js';
 import { askConfirmation, needsConfirmation, handleConfirmation, friendlyError, redactedDiagnostic } from './confirmation.js';
 import { browse } from './browse.js';
-export interface RuntimeRepositories extends Registry, SetupStore, FundsRepositories, DutyRepositories, MemberRepositories,FieldRepositories,IntelligenceRepositories,BridgeRepositories,WorkflowRepositories,OptionalRepositories,AtlasRepositories {
+export interface RuntimeRepositories extends Registry, SetupStore, FundsRepositories, DutyRepositories, MemberRepositories,FieldRepositories,IntelligenceRepositories,BridgeRepositories,WorkflowRepositories,OptionalRepositories {
 }
 export function createBot(repositories: RuntimeRepositories): Client {
-    const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent,...(process.env.CODEX_DISCORD_PRESENCE==='true'?[GatewayIntentBits.GuildPresences]:[])] });
+    const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
     const wizard = new MessageSetupWizard(repositories, async (config: ServerConfig, actorId: string) => {
         const guild = await client.guilds.fetch(config.guildId), organization = await repositories.organization(config.guildId);
         const specs = configuredResources(config.modules, organization.additionalResources).map(s => s.key === 'ORGANIZATION_CATEGORY' && !organization.additionalResources.some(r => r.key === s.key) ? { ...s, name: config.organizationName } : s);
@@ -56,7 +55,6 @@ export function createBot(repositories: RuntimeRepositories): Client {
     client.once(Events.ClientReady, ready => console.info(`Codex ready as ${ready.user.tag}`));
     // Serialize guild writes in this process, including configuration and member role mutations.
     const pending = new Map<string, Promise<void>>();
-    const atlasRuntime=new AtlasRuntime(repositories);
     client.on(Events.MessageCreate,message=>{
         if (!message.guildId || !message.guild || message.author.id === client.user?.id) return;
         if (!message.author.bot) {
@@ -81,8 +79,6 @@ export function createBot(repositories: RuntimeRepositories): Client {
             const config = await repositories.load(guild.id);
             if (!config) return;
             const features = backgroundFeatures(config);
-            try { if (features.atlas) await atlasRuntime.poll(guild); }
-            catch (error) { console.error('Atlas recovery requires retry', guild.id, redactedDiagnostic(error)); }
             if (Date.now() - (lastField.get(guild.id) ?? 0) < 30_000) return;
             lastField.set(guild.id, Date.now());
             if (features.trailmarks) {
@@ -211,11 +207,13 @@ export async function route(i: any, wizard: SetupWizard, repositories: RuntimeRe
     const config = await repositories.load(i.guildId);
     if (!config)
         throw new Error('Run /server setup first');
+    const unavailable = disabledAction(config, i.commandName, i.options.getSubcommand(false));
+    if (unavailable) throw new Error(unavailable);
     if ((i.commandName === 'help' && !i.options.getSubcommand(false)) || (!fromPanel && i.options.getSubcommand(false) === 'panel' && i.commandName!=='trailmark')) { await openPanel(i, repositories, i.commandName === 'help' && !i.options.getSubcommand(false) ? '$help' : i.commandName); return; }
     const commandDestination = (await repositories.list(i.guildId)).find(r => r.key === 'BOT_COMMANDS');
     if (commandDestination && i.channelId !== commandDestination.discordId && !i.memberPermissions?.has(PermissionFlagsBits.Administrator) && !(i.commandName==='trailmark'&&['report','leave'].includes(i.options.getSubcommand())))
         throw new Error(`Use Codex commands in <#${commandDestination.discordId}>. An administrator can update this destination in /server setup.`);
-    const modules: Record<string, keyof ServerConfig['modules']> = { atlas: 'atlas', briefing: 'briefings', patrol: 'patrols', supply: 'supply' };
+    const modules: Record<string, keyof ServerConfig['modules']> = { briefing: 'briefings', patrol: 'patrols', supply: 'supply' };
     const module = modules[i.commandName];
     if (module && !config.modules[module])
         throw new Error('This optional module is disabled');
@@ -238,7 +236,6 @@ export async function route(i: any, wizard: SetupWizard, repositories: RuntimeRe
     if(i.commandName==='alliance'){await handleBridge(i,repositories);return;}
     if(i.commandName==='supply'){await handleSupply(i,repositories);return;}
     if(['briefing','patrol','reference'].includes(i.commandName)){await handleOptional(i,repositories);return;}
-    if(i.commandName==='atlas'){await handleAtlas(i,repositories);return;}
     if(['strongbox','recruit','application','mentorship','vote'].includes(i.commandName)||(i.commandName==='assignment'&&!['set-member','clear-member','sync-roles'].includes(i.options.getSubcommand()))){await handleWorkflows(i,repositories);return;}
     if (i.commandName === 'roster' || i.commandName === config.commandNamespace || (i.commandName === 'assignment' && ['set-member', 'clear-member', 'sync-roles'].includes(i.options.getSubcommand()))) {
         await handleMembers(i, repositories);

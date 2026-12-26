@@ -1,8 +1,20 @@
-# Atlas and Skyrim compatibility boundary
+# Atlas retirement and historical compatibility archive
 
-Codex implements bot-side Atlas linking, service-role queue RPCs, Discord access/drop processing, profile/presence synchronization, visits/heartbeats and live-position persistence. The companion and Skyrim repositories were not modified. These are locally tested production paths; deployed companion compatibility has not been verified.
+## Current release: Atlas removed
 
-## Implemented RPC contracts
+Codex now supports Discord features only. Atlas is no longer a module, command namespace, setup option or managed channel. The bot has no Atlas linking, access/drop polling, profile/presence synchronization, visit/heartbeat processing, live-position integration or Trailmark map association controls. Presence Intent is no longer requested for this integration. The companion website and Skyrim plugin repositories are unchanged and are not required to run Codex.
+
+Migration `015_discord_only.sql` removes the former Atlas RPCs and revokes `public`, `anon`, `authenticated` and `service_role` privileges on the archived Atlas tables. Pending/processing access requests and drops are rejected, and open visits are ended. Historical rows, old Trailmark map columns and report records remain in the database; the current application neither exposes nor uses their map fields. Database-owner archive access remains an administrative concern, not an application feature.
+
+Atlas module/resource configuration is audited and retired by logical key; channel names are not used to identify old resources. Existing Discord channels are not deleted. Saved setup drafts are upgraded without discarding accepted ranks, permissions or assignment settings. Command deployment removes the retired `/atlas` slash command in each selected scope and refreshes older Trailmark registrations that contain removed map options. Run global and affected guild registration as described in [deployment](DEPLOYMENT.md).
+
+An old Atlas gateway will no longer work against this upgraded database. Stop any such deployment before applying migration 015. Existing Trailmarks retain their settings; new setups start off. Intelligence reporting works directly in Discord when Trailmarks are disabled. No browser or Skyrim integration verification is claimed or required for the current bot functionality.
+
+## Historical contract archive — before migration 015
+
+The following records the previous implementation for migration/history review. These RPCs are retired and must not be re-enabled as part of deployment. Before migration 015, Codex implemented bot-side Atlas linking, queue processing, profiles, visits and live positions. The companion and Skyrim repositories were not modified, and deployed compatibility was not verified.
+
+### Former RPC contracts
 
 Migration 010 preserves the names and parameter contracts actually used by the existing bot repository:
 
@@ -21,12 +33,12 @@ Additional service-only functions supplied by this repository:
 
 Profile/presence and queue-session binding use the internal codex_atlas RPC. No Medals dependency exists. Codes are hashed, single-use and ten-minute; queue claims have leases and bounded retries. Imported field drops retain their source through the report boundary. Active sessions govern Discord permissions and visits.
 
-## Exact compatibility limitations
+### Historical compatibility limitations
 
 The starting repository contained declarations of several browser concepts but no executable implementations or verified deployed signatures for calibration, settlements, shares, browser identity claims or local-mod events. Those external contracts are not claimed complete and were not overwritten. A deployed database with additional same-name overloads requires signature comparison in staging before migration 010. Separate browser/mod changes, if needed to match the listed contracts, belong in Codex-Atlas and require separate authorization.
 
 Every Atlas function here is service-role-only. A trusted authenticated service gateway must bind the caller to its account. No browser may hold the service key or self-assert another account. Direct browser Supabase integration therefore remains PARTIAL until its actual authentication contracts are reviewed against the companion.
 
-## Unchanged local bridge
+### Historical local bridge boundary
 
 The browser/local-mod boundary remains 127.0.0.1:38471 with GET /position, GET /events, GET /markers, POST /markers, GET /field-state, POST /field-state and OPTIONS. The bot neither implements nor reroutes this protocol. Any hosted-origin allowlist change must be checked in the companion/mod project; this repository makes no live claim about a particular deployed origin allowlist.

@@ -1,5 +1,5 @@
 import { contactRequirement } from './contactPermissions.js';
-import { disabledFeature } from './features.js';
+import { disabledFeature, disabledAction } from './features.js';
 import { PermissionFlagsBits } from 'discord.js';
 import { satisfies, type Requirement, type ServerConfig } from '../domain.js';
 import type { RuntimeRepositories } from './bot.js';
@@ -9,11 +9,11 @@ import { browse } from './browse.js';
 
 const row = (...components: any[]) => ({ type: 1, components });
 const button = (id: string, label: string, style = 2) => ({ type: 2, custom_id: id, label, style });
-const modules: Record<string, keyof ServerConfig['modules']> = { atlas: 'atlas', supply: 'supply', briefing: 'briefings', patrol: 'patrols' };
+const modules: Record<string, keyof ServerConfig['modules']> = { supply: 'supply', briefing: 'briefings', patrol: 'patrols' };
 const friendly: Record<string, string> = {
     advancement: 'Promotions', promotion: 'Promotions', panel: 'Request Access', eligible: 'Eligibility', status: 'Current Status', info: 'Member Information', 'set-balance': 'Adjust Balance', 'undo-last': 'Undo Last Change',
     'refresh-summary': 'Refresh Public Summary', 'set-member': 'Set Member Assignments', 'clear-member': 'Clear Member Assignments', 'sync-roles': 'Sync Assignment Roles',
-    'looking-for': 'Looking for Mentor', 'withdraw-looking': 'Withdraw Mentor Request', 'set-hq': 'HQ Configuration', hq: 'Set HQ', 'set-atlas': 'Configure Atlas', 'clear-atlas': 'Clear Atlas Link',
+    'looking-for': 'Looking for Mentor', 'withdraw-looking': 'Withdraw Mentor Request', 'set-hq': 'HQ Configuration', hq: 'Set HQ',
     'link-report': 'Link Report Contacts', deliver: 'Deliver to HQ', 'topic-list': 'Topics', reports: 'Reports', ballots: 'Ballots', 'group-members': 'Group Contacts',
     'catchall-set': 'Choose Catch-all Channel', 'catchall-clear': 'Restore Default Catch-all', 'recover-delivery': 'Recover Delivery (Advanced)', 'retire-left': 'Retire Departed Members',
 };
@@ -31,8 +31,7 @@ export function panelRequirement(system: string, action: string, namespace?: str
     if (system === 'funds') return ['deposit', 'spend', 'set-balance', 'undo-last', 'refresh-summary'].includes(action) ? 'LEVEL_2' : 'ANY';
     if (system === 'trailmark') return action === 'leave' ? 'ANY' : ['panel', 'list', 'report', 'my-access'].includes(action) ? 'BASELINE' : 'LEVEL_3';
     if (system === 'advancement') return action === 'setup' ? 'ADMIN' : ['open', 'close', 'approve', 'deny', 'status', 'refresh'].includes(action) ? 'LEVEL_3' : 'BASELINE';
-    if (system === 'intel') return ['reports', 'deliver', 'link-report'].includes(action) ? 'BASELINE' : 'LEVEL_3';
-    if (system === 'atlas') return 'BASELINE';
+    if (system === 'intel') return ['report', 'reports', 'deliver', 'link-report'].includes(action) ? 'BASELINE' : 'LEVEL_3';
     if (system === 'alliance') return 'LEVEL_3';
     if(system===namespace&&action==='briefing')return 'LEVEL_1';
     if (system === 'roster' || system === namespace) return ['rank', 'notes'].includes(action) ? 'ADMIN' : 'LEVEL_3';
@@ -60,6 +59,7 @@ export async function availableActions(i: any, store: RuntimeRepositories, confi
     if (system === 'reference') actions.unshift({ name: 'search', options: [{ name: 'query', description: 'Search reference titles and contents', type: 3, required: true, max_length: 100 }] });
     if (system === 'assignment') actions.unshift({ name: 'my-claimed', options: [] });
     return actions.filter((a: any) => {
+        if (disabledAction(config, system, a.name)) return false;
         const need = panelRequirement(system, a.name, config.commandNamespace);
         return can(need);
     }).sort((a: any, b: any) => Number(!['ANY', 'BASELINE', 'LEVEL_1'].includes(panelRequirement(system, a.name, config.commandNamespace))) - Number(!['ANY', 'BASELINE', 'LEVEL_1'].includes(panelRequirement(system, b.name, config.commandNamespace))));
@@ -102,7 +102,7 @@ export async function openPanel(i: any, store: RuntimeRepositories, system: stri
     const disabled = disabledFeature(config, system); if (disabled) throw new Error(disabled);
     const actions = await availableActions(i, store, config, system, access);
     if (system === config.commandNamespace && page === 0) {
-        const destinations = ['trailmark', 'advancement', 'application', 'mentorship', 'assignment', 'atlas'];
+        const destinations = ['trailmark', 'advancement', 'application', 'mentorship', 'assignment'];
         const links: any[] = [];
         for (const destination of destinations) if ((await availableActions(i, store, config, destination, access)).length) links.push(button(`${base}:page:${destination}:0`, actionLabel(destination)));
         for (let n = 0; n < links.length; n += 5) components.push(row(...links.slice(n, n + 5)));
@@ -112,9 +112,8 @@ export async function openPanel(i: any, store: RuntimeRepositories, system: stri
     if (!actions.length) { await respond(i, { content: 'This feature is disabled or you do not have access. Ask a server administrator, or open /help.', components: [row(button(`${base}:help`, 'Open Help'))] }); return; }
     const offset = system === config.commandNamespace ? 1 : 0;
     const p = Math.max(0, Math.min(page - offset, Math.ceil(actions.length / 10) - 1));
-    for (let n = p * 10; n < Math.min(actions.length, (p + 1) * 10); n += 5) components.push(row(...actions.slice(n, Math.min(n + 5, (p + 1) * 10)).map(a => button(`${base}:action:${system}:${a.name}`, dashboardLabel(system, a.name)))));
+    for (let n = p * 10; n < Math.min(actions.length, (p + 1) * 10); n += 5) components.push(row(...actions.slice(n, Math.min(n + 5, (p + 1) * 10)).map(a => button(`${base}:action:${system}:${a.name}`, system === 'intel' && a.name === 'deliver' && config.modules.trailmarks === false ? 'Publish Saved Report' : dashboardLabel(system, a.name)))));
     components.push(row(...(p + offset ? [button(`${base}:page:${system}:${p + offset - 1}`, 'Previous')] : []), ...((p + 1) * 10 < actions.length ? [button(`${base}:page:${system}:${p + offset + 1}`, 'Next')] : []), button(`${base}:page:${system}:${p + offset}`, 'Refresh'), button(`${base}:help`, 'Help')));
-    if (system === 'trailmark' && config.modules.atlas && (await availableActions(i, store, config, 'atlas', access)).length) components.push(row(button(`${base}:action:atlas:status`, 'Atlas Status')));
     await respond(i, { content: `**${system === config.commandNamespace ? config.organizationName : actionLabel(system)}**\n${actions.length ? 'Choose an action.' : 'No actions are available with your current permissions and enabled features.'}${actions.length > 10 ? ` Page ${p + 1} of ${Math.ceil(actions.length / 10)}.` : ''}${system === config.commandNamespace || system === 'roster' ? '\nMember records and notes retain their staff access rules.' : ''}`, components });
 }
 function formView(key: string, s: PanelSession): any {

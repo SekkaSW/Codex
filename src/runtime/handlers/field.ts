@@ -17,15 +17,16 @@ export async function handleField(i:any,store:FieldRepositories):Promise<void>{
  const system=component?parts[2]!:['advancement','promotion'].includes(i.commandName)?'adv':'trail';
  if(system==='trail'&&(component?parts[3]:i.options.getSubcommand())!=='leave')await requireFeature(store,i.guildId,'trailmark');
  const action=component?parts[3]!:i.options.getSubcommand();
+ if(system==='trail'&&!['create','report-form','edit-form','minutes-form','rules-form','tier','leave','sessions','report','edit','panel','list','repair','deactivate','hq','configure'].includes(action))throw new Error('This Trailmark action is no longer available. Open /help for current commands.');
  const context=component?parts[4]??'':i.options.getUser('candidate')?.id??i.options.getUser('member')?.id??'';
  const page=parts[5]==='page'?Number(parts[6]):0;
  let selected=component&&i.values?i.values[0]:undefined;
  if(!component){if(system==='adv'&&action==='open')selected=i.options.getString('target_rank')??undefined;else{const id=i.options.getString(system==='adv'?'vote':'trailmark');if(id){const r=system==='adv'?await store.advancement(i.guildId,'get',i.user.id,id):await store.trailmark(i.guildId,'get',i.user.id,id);selected=`${r.id}/${r.revision}`;}}}
  const prefix=`field:${i.user.id}:${system}:${action}:${context}`;
- if(system==='trail'&&['create','report-form','edit-form','atlas-form','minutes-form'].includes(action)&&!i.isModalSubmit()){
+ if(system==='trail'&&['create','report-form','edit-form','minutes-form'].includes(action)&&!i.isModalSubmit()){
   await requireTier(i,store,action==='report-form'?'BASELINE':'LEVEL_3');
   const trailmark=action==='edit-form'?await store.trailmark(i.guildId,'get',i.user.id,context.split('/')[0]):undefined;
-  const fields=action==='atlas-form'?[{id:'atlas_id',label:'Atlas location identifier',max:200},...['x','y','z'].map(axis=>({id:axis,label:`Optional ${axis.toUpperCase()} coordinate`,max:30,optional:true}))]:action==='minutes-form'?[{id:'minutes',label:'Access duration in minutes (1–10080)',max:5}]:action==='report-form'?[{id:'body',label:'Report',max:4000,paragraph:true}]:[{id:'name',label:'Trailmark name',...(trailmark?{value:trailmark.name}:{})},{id:'description',label:'Description',max:2000,paragraph:true,...(trailmark?.description?{value:trailmark.description}:{})}];
+  const fields=action==='minutes-form'?[{id:'minutes',label:'Access duration in minutes (1–10080)',max:5}]:action==='report-form'?[{id:'body',label:'Report',max:4000,paragraph:true}]:[{id:'name',label:'Trailmark name',...(trailmark?{value:trailmark.name}:{})},{id:'description',label:'Description',max:2000,paragraph:true,...(trailmark?.description?{value:trailmark.description}:{})}];
   await i.showModal(textModal(`field:${i.user.id}:trail:${action}:${context}`,'Trailmark',fields));return;
  }
  if(component&&!i.isModalSubmit())await i.deferUpdate();else await i.deferReply({ephemeral:true});
@@ -64,13 +65,12 @@ export async function handleField(i:any,store:FieldRepositories):Promise<void>{
   const current=await store.advancement(i.guildId,'get',i.user.id,record.id);if(['approve','deny','close'].includes(action))try{await promotionBoard(i,store as WorkflowRepositories,current.id);}catch{await i.editReply(replyText('Decision saved; use /promotion refresh to recover the board.'));return;}await i.editReply(replyText(`Case ${current.id}: ${current.status}. Yes ${current.yes}, no ${current.no}. Candidate ${current.candidate_id}.`));return;
  }
  const adapter=new DiscordTrailmarkAccess(i.guild,store),lifecycle=new TrailmarkLifecycle(store,adapter);
- if(action!=='leave')await requireTier(i,store,['create','edit','edit-form','deactivate','set-atlas','clear-atlas','hq','sessions','repair','configure','atlas-form','rules-form','minutes-form','tier'].includes(action)?'LEVEL_3':'BASELINE');
- if(['atlas-form','rules-form','minutes-form','tier'].includes(action)){
+ if(action!=='leave')await requireTier(i,store,['create','edit','edit-form','deactivate','hq','sessions','repair','configure','rules-form','minutes-form','tier'].includes(action)?'LEVEL_3':'BASELINE');
+ if(['rules-form','minutes-form','tier'].includes(action)){
   const [id,revision]=context.split('/');const t=await store.trailmark(i.guildId,'get',i.user.id,id);
   if(t.revision!==Number(revision))throw new Error('Trailmark changed; reopen configuration');
   if(action==='rules-form'){await i.editReply({content:`Access: ${permissionName(t.access_tier)}; duration ${t.session_minutes} minutes.`,components:[{type:1,components:[{type:3,custom_id:`field:${i.user.id}:trail:tier:${context}`,placeholder:'Minimum permission level',options:permissionTiers.map(tier=>({label:permissionName(tier),value:tier}))}]},{type:1,components:[{type:2,style:1,label:'Change duration',custom_id:`field:${i.user.id}:trail:minutes-form:${context}`}]}]});return;}
-  if(action==='atlas-form'){const values=['x','y','z'].map(axis=>i.fields.getTextInputValue(axis).trim());const coordinates=values.some(Boolean)?{x:Number(values[0]),y:Number(values[1]),z:Number(values[2])}:null;if(coordinates&&(!values.every(Boolean)||!Object.values(coordinates).every(Number.isFinite)))throw new Error('Provide all three finite coordinates or leave all blank');await store.trailmark(i.guildId,'atlas',i.user.id,id,{revision:t.revision,atlas_id:i.fields.getTextInputValue('atlas_id').trim(),coordinates});}
-  else {const minutes=action==='minutes-form'?Number(i.fields.getTextInputValue('minutes')):t.session_minutes;if(!Number.isInteger(minutes)||minutes<1||minutes>10080)throw new Error('Duration must be an integer from 1 to 10080 minutes');if(action==='tier'&&!permissionTiers.includes(selected))throw new Error('Unknown permission tier');await store.trailmark(i.guildId,'edit',i.user.id,id,{revision:t.revision,name:t.name,description:t.description,access_tier:action==='tier'?selected:t.access_tier,session_minutes:minutes});}
+  {const minutes=action==='minutes-form'?Number(i.fields.getTextInputValue('minutes')):t.session_minutes;if(!Number.isInteger(minutes)||minutes<1||minutes>10080)throw new Error('Duration must be an integer from 1 to 10080 minutes');if(action==='tier'&&!permissionTiers.includes(selected))throw new Error('Unknown permission tier');await store.trailmark(i.guildId,'edit',i.user.id,id,{revision:t.revision,name:t.name,description:t.description,access_tier:action==='tier'?selected:t.access_tier,session_minutes:minutes});}
   await i.editReply(replyText('Trailmark configuration saved.'));return;
  }
  if(action==='create'){
@@ -98,11 +98,10 @@ export async function handleField(i:any,store:FieldRepositories):Promise<void>{
  if(action==='repair')await adapter.ensure(t);
  else if(action==='deactivate'){await store.trailmark(i.guildId,'deactivate',i.user.id,id,{revision:t.revision});const result=await lifecycle.reconcile(i.guildId,i.user.id);if(result.failures.length)throw new Error('Saved: Trailmark deactivated. Temporary access cleanup is pending; background recovery will retry. Ask an administrator to inspect /trailmark sessions if access remains.');}
  else if(action==='hq')await store.trailmark(i.guildId,'hq',i.user.id,id,{revision:t.revision});
- else if(action==='clear-atlas')await store.trailmark(i.guildId,'atlas',i.user.id,id,{revision:t.revision});
- else if(action==='set-atlas'||action==='configure'){
-  await i.editReply({content:'Use the configuration form to update this Trailmark.',components:[{type:1,components:[{type:2,style:1,label:action==='set-atlas'?'Set Atlas linkage':'Set access rules',custom_id:`field:${i.user.id}:trail:${action==='set-atlas'?'atlas-form':'rules-form'}:${id}/${t.revision}`}]}]});return;
+ else if(action==='configure'){
+  await i.editReply({content:'Use the configuration form to update this Trailmark.',components:[{type:1,components:[{type:2,style:1,label:'Set access rules',custom_id:`field:${i.user.id}:trail:rules-form:${id}/${t.revision}`}]}]});return;
  }
- else if(action==='list'){await i.editReply(replyText(`${t.name}\n${t.description}\nResource: <#${t.channel_id}>\nAccess: ${permissionName(t.access_tier)}; ${t.session_minutes} minutes\nHeadquarters: ${t.is_headquarters}\nAtlas: ${t.atlas_id??'none'}`));return;}
+ else if(action==='list'){await i.editReply(replyText(`${t.name}\n${t.description}\nResource: <#${t.channel_id}>\nAccess: ${permissionName(t.access_tier)}; ${t.session_minutes} minutes\nHeadquarters: ${t.is_headquarters}`));return;}
  else throw new Error('Unknown Trailmark operation');
  await i.editReply(replyText('Trailmark change saved and audited.'));
 }

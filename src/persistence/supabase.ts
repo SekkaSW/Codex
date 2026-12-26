@@ -2,7 +2,7 @@ import type { DutyRole, PermissionRole, ServerConfig } from "../domain.js";
 import { FieldRepository } from './field.js';
 import type { StoredSetupDraft } from "../setup.js";
 import type { ManagedResource, Registry } from "../resources.js";
-import type { AtlasDrop, AtlasGateway, AtlasRequest, IntelStore, LedgerEntry, LedgerStore, StoredReport, StrongboxStore, StrongboxSubmission, TrailmarkSession, TrailmarkStore } from "../services.js";
+import type { IntelStore, LedgerEntry, LedgerStore, StoredReport, StrongboxStore, StrongboxSubmission, TrailmarkSession, TrailmarkStore } from "../services.js";
 type QueryResult<T> = Promise<{
     data: T | null;
     error: {
@@ -46,7 +46,7 @@ function dataOrThrow<T>(result: {
     } | null;
 }): T { if (result.error)
     throw new Error(result.error.message); return result.data as T; }
-export class SupabaseRepositories extends FieldRepository implements Registry, TrailmarkStore, IntelStore, LedgerStore, StrongboxStore, AtlasGateway {
+export class SupabaseRepositories extends FieldRepository implements Registry, TrailmarkStore, IntelStore, LedgerStore, StrongboxStore {
     async balanceTotal(guildId:string):Promise<number>{return Number(await this.rpc('codex_funds_total',{p_guild:guildId}));}
     recentHistory(guildId:string,limit:number):Promise<LedgerEntry[]>{return this.rpc('codex_funds_recent',{p_guild:guildId,p_limit:limit});}
     async server(guildId: string): Promise<ServerConfig | undefined> {
@@ -59,17 +59,18 @@ export class SupabaseRepositories extends FieldRepository implements Registry, T
         const row = rows[0];
         if (!row)
             return undefined;
-        const modules = { briefings: false, patrols: false, supply: false, atlas: false, intelligence: true, trailmarks: true };
+        const modules = { briefings: false, patrols: false, supply: false, intelligence: true, trailmarks: true };
         for (const module of (row.server_modules as Array<{
             module_key: keyof typeof modules;
             enabled: boolean;
         }> ?? []))
-            modules[module.module_key] = module.enabled;
+            if (Object.hasOwn(modules, module.module_key) && typeof module.enabled === 'boolean')
+                modules[module.module_key] = module.enabled;
         return { guildId: String(row.guild_id), organizationName: String(row.organization_name), commandNamespace: String(row.command_namespace), confidentialityMarker: String(row.confidentiality_marker), modules };
     }
     async saveServer(config: ServerConfig): Promise<void> {
         dataOrThrow(await this.client.from("server_config").upsert({ guild_id: config.guildId, organization_name: config.organizationName, command_namespace: config.commandNamespace, confidentiality_marker: config.confidentialityMarker }, { onConflict: "guild_id" }));
-        dataOrThrow(await this.client.from("server_modules").upsert(Object.entries(config.modules).map(([module_key, enabled]) => ({ guild_id: config.guildId, module_key, enabled })), { onConflict: "guild_id,module_key" }));
+        dataOrThrow(await this.client.from("server_modules").upsert((['briefings', 'patrols', 'supply', 'intelligence', 'trailmarks'] as const).flatMap(module_key => typeof config.modules[module_key] === 'boolean' ? [{ guild_id: config.guildId, module_key, enabled: config.modules[module_key] }] : []), { onConflict: "guild_id,module_key" }));
     }
     async loadSetupDraft(guildId: string): Promise<StoredSetupDraft | undefined> {
         const rows = dataOrThrow(await this.client.from("setup_drafts").select().eq("guild_id", guildId).limit(1) as unknown as {
@@ -164,11 +165,7 @@ export class SupabaseRepositories extends FieldRepository implements Registry, T
     }); return rows.map(row => ({ id: String(row.id), guildId: String(row.guild_id), amount: Number(row.amount), kind: String(row.kind) as LedgerEntry["kind"], actorId: String(row.actor_id), note: String(row.note), createdAt: String(row.created_at), ...(row.member_id ? { memberId: String(row.member_id) } : {}), ...(row.reversed_entry_id ? { reversedEntryId: String(row.reversed_entry_id) } : {}) })); }
     async append(row: LedgerEntry): Promise<void> { dataOrThrow(await this.client.from("fund_ledger").insert({ id: row.id, guild_id: row.guildId, amount: row.amount, kind: row.kind, actor_id: row.actorId, note: row.note, member_id:row.memberId??null, created_at: row.createdAt, reversed_entry_id: row.reversedEntryId ?? null })); }
     async save(row: StrongboxSubmission): Promise<void> { dataOrThrow(await this.client.from("strongbox_submissions").insert({ id: row.id, guild_id: row.guildId, discord_member_id: row.memberId, contents: row.contents, source_message_id: row.sourceMessageId, status: row.status, created_at: row.createdAt })); }
-    async createLinkCode(guildId: string, memberId: string, expiresAt: string): Promise<string> { return dataOrThrow(await this.client.rpc<string>("create_atlas_discord_link_code", { p_guild_id: guildId, p_discord_user_id: memberId, p_expires_at: expiresAt })); }
-    async claimAccess(guildId: string): Promise<AtlasRequest[]> { return dataOrThrow(await this.client.rpc<AtlasRequest[]>("claim_pending_atlas_trailmark_access_requests", { p_guild_id: guildId })); }
-    async completeAccess(id: string, ok: boolean, detail?: string): Promise<void> { dataOrThrow(await this.client.rpc("complete_atlas_trailmark_access_request", { p_request_id: id, p_success: ok, p_detail: detail ?? null })); }
-    async claimDrops(guildId: string): Promise<AtlasDrop[]> { return dataOrThrow(await this.client.rpc<AtlasDrop[]>("claim_pending_atlas_trailmark_drops", { p_guild_id: guildId })); }
-    async completeDrop(id: string, ok: boolean, detail?: string): Promise<void> { dataOrThrow(await this.client.rpc("complete_atlas_trailmark_drop", { p_drop_id: id, p_success: ok, p_detail: detail ?? null })); }
+
 }
 type RecordType = Record<string, unknown>;
 function sessionFromRow(row: RecordType): TrailmarkSession { return { id: String(row.id), guildId: String(row.guild_id), trailmarkId: String(row.trailmark_id), memberId: String(row.discord_member_id), expiresAt: String(row.expires_at), active: Boolean(row.active) }; }

@@ -1,4 +1,4 @@
-import { commandDefinitions } from './commands.js';
+import { commandDefinitions, retiredCommandNames } from './commands.js';
 /** Upsert only this scope's definitions. Never bulk-replace unrelated guild commands. */
 export function registrationPlan(guildId?: string, namespace?: string) {
     if (namespace && !guildId)
@@ -14,4 +14,22 @@ export function registrationPlan(guildId?: string, namespace?: string) {
     if (!root || !root.options?.some((s: any) => s.name === 'sync-member'))
         throw new Error('Namespace collides with a core command');
     return [root];
+}
+
+interface ExistingCommand {
+    id: string;
+    name: string;
+    type?: number;
+    options?: Array<{ name: string; options?: Array<{ name: string }> }>;
+}
+
+/** Retire map commands and update affected guild shadows without bulk replacement. */
+export function retiredRegistrationCleanup(existing: ExistingCommand[], namespace?: string): { remove: ExistingCommand[]; refresh: any[] } {
+    const slash = existing.filter(command => command.type == null || command.type === 1);
+    const remove = slash.filter(command => retiredCommandNames.some(name => name === command.name));
+    const obsoleteOptions = new Set(['set-atlas', 'clear-atlas', 'atlas_location_id', 'clear_atlas']);
+    const outdatedTrailmark = slash.some(command => command.name === 'trailmark' && command.options?.some(option => obsoleteOptions.has(option.name) || option.options?.some(input => obsoleteOptions.has(input.name))));
+    const outdatedIntelligence = slash.some(command => command.name === 'intel' && !command.options?.some(option => option.name === 'report'));
+    const refresh = (commandDefinitions(namespace) as any[]).filter(command => (outdatedTrailmark && command.name === 'trailmark') || (outdatedIntelligence && command.name === 'intel'));
+    return { remove, refresh };
 }

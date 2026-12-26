@@ -1,10 +1,11 @@
 import { contactRequirement, assertContactCreationContext, requireContactPermission } from '../contactPermissions.js';
 import { requireFeature } from '../features.js';
 import type { IntelligenceStore,ContactRow,ReportRow,TopicRow } from '../../intelligence.js';
+import type { ServerConfig } from '../../domain.js';
 import type { FieldRepositories } from './field.js';
 import { choices,interactionUuid,replyText,requireTier,textModal } from '../interactions.js';
 import { DiscordIntelligence } from '../intelligenceDiscord.js';
-export type IntelligenceRepositories=FieldRepositories&IntelligenceStore;
+export type IntelligenceRepositories=FieldRepositories&IntelligenceStore&{load(guild:string):Promise<ServerConfig|undefined>};
 export async function handleIntelligence(i:any,store:IntelligenceRepositories):Promise<void>{
  await requireFeature(store,i.guildId,'intel');
  const component=!!i.customId,parts=component?i.customId.split(':'):[],owner=parts[1];
@@ -55,10 +56,21 @@ export async function handleIntelligence(i:any,store:IntelligenceRepositories):P
  }
  if(action==='topic-list'){const topics=await store.intelligence<TopicRow[]>(guild,'topics',actor);await i.editReply({content:'Configured topics, in classification order.',files:[{attachment:Buffer.from(topics.map(t=>`${t.priority}: ${t.name}: ${t.keywords.join(', ')}`).join('\n')||'No topics'),name:'topics.txt'}]});return;}
  if(action==='topic-edit'){const topics=await store.intelligence<TopicRow[]>(guild,'topics',actor);if(component&&!parts.includes('page')){await i.editReply({content:'Open topic editor.',components:[{type:1,components:[{type:2,style:1,label:'Edit',custom_id:`${base}:edit-form:${selected}`}]}]});return;}await i.editReply(choices(`${base}:topic-edit`,topics.slice(page*25,page*25+25).map(t=>({id:`${t.id}~${t.revision}`,name:t.name})),page,topics.length>(page+1)*25));return;}
- if(action==='set-hq'){if(component&&!parts.includes('page')){await store.trailmark(guild,'hq',actor,selected);await i.editReply(replyText('Headquarters Trailmark updated.'));return;}const ts=await store.trailmark<any[]>(guild,'list',actor,undefined,{page});await i.editReply(choices(`${base}:set-hq`,ts.filter(t=>t.active).map(t=>({id:t.id,name:t.name})),page,ts.length===25));return;}
+ if(action==='set-hq'){await requireFeature(store,guild,'trailmark');if(component&&!parts.includes('page')){await store.trailmark(guild,'hq',actor,selected);await i.editReply(replyText('Headquarters Trailmark updated.'));return;}const ts=await store.trailmark<any[]>(guild,'list',actor,undefined,{page});await i.editReply(choices(`${base}:set-hq`,ts.filter(t=>t.active).map(t=>({id:t.id,name:t.name})),page,ts.length===25));return;}
  if(component&&!parts.includes('page')){
   const report=await store.intelligence<ReportRow>(guild,'report-get',actor,selected);
-  if(action==='deliver'){const sessions=await store.trailmark<any[]>(guild,'sessions',actor);let atHQ=false;for(const s of sessions.filter(s=>s.state==='ACTIVE'&&Date.parse(s.expires_at)>Date.now())){const t=await store.trailmark(guild,'get',actor,s.trailmark_id);if(t.active&&t.is_headquarters)atHQ=true;}if(!atHQ)throw new Error('Request access to the Headquarters Trailmark before delivering reports');await store.intelligence(guild,'report-hq',actor,selected);await discord.pipeline.process(guild,selected);await i.editReply(replyText('Report delivered to Headquarters and processed locally.'));return;}
+  if(action==='deliver'){
+   const withoutTrailmarks=(await store.load(guild))?.modules.trailmarks===false;
+   if(withoutTrailmarks){
+    if((report.reporter_id??report.author_id)!==actor)await requireTier(i,store,'LEVEL_3');
+   }else{
+    const sessions=await store.trailmark<any[]>(guild,'sessions',actor);let atHQ=false;
+    for(const s of sessions.filter(s=>s.state==='ACTIVE'&&Date.parse(s.expires_at)>Date.now())){const t=await store.trailmark(guild,'get',actor,s.trailmark_id);if(t.active&&t.is_headquarters)atHQ=true;}
+    if(!atHQ)throw new Error('Request access to the Headquarters Trailmark before delivering reports');
+   }
+   await store.intelligence(guild,'report-hq',actor,selected);await discord.pipeline.process(guild,selected);
+   await i.editReply(replyText(withoutTrailmarks?'Report delivered to Intelligence and processed locally. No HQ visit is required.':'Report delivered to Headquarters and processed locally.'));return;
+  }
   if(action==='link-report'){if(report.reporter_id!==actor)await requireTier(i,store,'LEVEL_3');await linkOptions('report',selected);return;}
   await i.editReply({content:`${report.delivery_status} · ${report.id}`,files:[{attachment:Buffer.from(report.body),name:'report.txt'}],allowedMentions:{parse:[]}});return;
  }

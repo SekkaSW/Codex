@@ -1,5 +1,5 @@
 import type { FeatureSettings } from "./domain.js";
-export const resourceKeys = ["CORE_CATEGORY", "NOTICE_BOARD", "ROSTER", "FUNDS", "STRONGBOX_DROP", "ASSIGNMENTS", "ORGANIZATION_CATEGORY", "HQ_STRONGBOX", "APPLICATIONS", "ADVANCEMENT", "INTELLIGENCE_CATEGORY", "CONTACTS", "REPORT_CATCHALL", "TRAILMARK_CATEGORY", "TRAILMARK_ACCESS", "BOT_COMMANDS", "BOT_LOGS", "ATLAS", "DISPATCH_DESK"] as const;
+export const resourceKeys = ["CORE_CATEGORY", "NOTICE_BOARD", "ROSTER", "FUNDS", "STRONGBOX_DROP", "ASSIGNMENTS", "ORGANIZATION_CATEGORY", "HQ_STRONGBOX", "APPLICATIONS", "ADVANCEMENT", "INTELLIGENCE_CATEGORY", "CONTACTS", "REPORT_CATCHALL", "TRAILMARK_CATEGORY", "TRAILMARK_ACCESS", "BOT_COMMANDS", "BOT_LOGS", "DISPATCH_DESK"] as const;
 export type ResourceKey = typeof resourceKeys[number];
 export interface ManagedResource {
     guildId: string;
@@ -15,9 +15,13 @@ export interface ResourceSpec {
     parent?: ResourceKey;
     minimumTier?: "LEVEL_1" | "LEVEL_3";
 }
+/** Old stored plans may still refer to the retired map channel. Never provision them. */
+export function retiredResource(spec: { key: string; parent?: string }): boolean {
+    return spec.key === 'ATLAS' || spec.parent === 'ATLAS';
+}
 /** Draft resource preferences override creation defaults; stored Discord IDs still win. */
 export function configuredResources(modules: FeatureSettings, additional: ResourceSpec[] = []): ResourceSpec[] {
-    return [...new Map([...desiredResources(modules), ...additional].filter(spec => (spec.key !== 'ATLAS' || modules.atlas) && (spec.key !== 'DISPATCH_DESK' || modules.briefings) && (modules.intelligence !== false || !['INTELLIGENCE_CATEGORY','CONTACTS','REPORT_CATCHALL'].includes(spec.key) && spec.parent !== 'INTELLIGENCE_CATEGORY' && !spec.key.startsWith('REPORT_TOPIC:')) && (modules.trailmarks !== false || !['TRAILMARK_CATEGORY','TRAILMARK_ACCESS'].includes(spec.key) && spec.parent !== 'TRAILMARK_CATEGORY' && !spec.key.startsWith('TRAILMARK:'))).map(spec => [spec.key, spec])).values()];
+    return [...new Map([...desiredResources(modules), ...additional].filter(spec => !retiredResource(spec) && (spec.key !== 'DISPATCH_DESK' || modules.briefings) && (modules.intelligence !== false || !['INTELLIGENCE_CATEGORY','CONTACTS','REPORT_CATCHALL'].includes(spec.key) && spec.parent !== 'INTELLIGENCE_CATEGORY' && !spec.key.startsWith('REPORT_TOPIC:')) && (modules.trailmarks !== false || !['TRAILMARK_CATEGORY','TRAILMARK_ACCESS'].includes(spec.key) && spec.parent !== 'TRAILMARK_CATEGORY' && !spec.key.startsWith('TRAILMARK:'))).map(spec => [spec.key, spec])).values()];
 }
 export function desiredResources(modules: FeatureSettings): ResourceSpec[] {
     const specs: ResourceSpec[] = [
@@ -30,8 +34,6 @@ export function desiredResources(modules: FeatureSettings): ResourceSpec[] {
         { key: "REPORT_CATCHALL", kind: "CHANNEL", name: "reports-general", parent: "INTELLIGENCE_CATEGORY" }, { key: "TRAILMARK_CATEGORY", kind: "CATEGORY", name: "Trailmarks" },
         { key: "TRAILMARK_ACCESS", kind: "CHANNEL", name: "trailmark-access", parent: "TRAILMARK_CATEGORY" }
     ];
-    if (modules.atlas)
-        specs.push({ key: "ATLAS", kind: "CHANNEL", name: "atlas", parent: "CORE_CATEGORY" });
     if (modules.briefings)
         specs.push({ key: "DISPATCH_DESK", kind: "CHANNEL", name: "dispatch-desk", parent: "ORGANIZATION_CATEGORY", minimumTier: "LEVEL_1" });
     return specs.filter(spec => (modules.intelligence !== false || !['INTELLIGENCE_CATEGORY','CONTACTS','REPORT_CATCHALL'].includes(spec.key)) && (modules.trailmarks !== false || !['TRAILMARK_CATEGORY','TRAILMARK_ACCESS'].includes(spec.key)));

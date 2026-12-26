@@ -5,8 +5,7 @@ import {choices,replyText,requireTier,textModal} from '../interactions.js';
 import type {IntelligenceRepositories} from './intelligence.js';
 import {DiscordIntelligence} from '../intelligenceDiscord.js';
 import {DiscordProvisioner} from '../discordProvisioner.js';
-import type {ServerConfig} from '../../domain.js';
-export type BridgeRepositories=IntelligenceRepositories&BridgeStore&{load(guild:string):Promise<ServerConfig|undefined>;audit(guild:string,actor:string,subject:string,event:string,detail:Record<string,unknown>):Promise<void>};
+export type BridgeRepositories=IntelligenceRepositories&BridgeStore&{audit(guild:string,actor:string,subject:string,event:string,detail:Record<string,unknown>):Promise<void>};
 export async function handleBridge(i:any,store:BridgeRepositories):Promise<void>{
  await requireFeature(store,i.guildId,'alliance');
  const component=!!i.customId,p=component?i.customId.split(':'):[],actor=i.user.id,guild=i.guildId;

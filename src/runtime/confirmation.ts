@@ -6,13 +6,13 @@ import type { RuntimeRepositories } from './bot.js';
 type Pending = { guild: string; owner: string; expires: number; command?: string; sub?: string; options?: any; fields?: any; customId?: string; values?: string[]; check?: () => Promise<void>; kind: 'button' | 'select' | 'command' | 'modal' };
 const pending = new Map<string, Pending>();
 const confirmed = new WeakSet<object>();
-const componentActions = new Set(['deactivate', 'approve', 'deny', 'close', 'cancel', 'process', 'reject', 'archive', 'end', 'withdraw', 'withdraw-looking', 'clear-atlas', 'repair', 'clear-member', 'headquarters-remove', 'undo-last']);
+const componentActions = new Set(['deactivate', 'approve', 'deny', 'close', 'cancel', 'process', 'reject', 'archive', 'end', 'withdraw', 'withdraw-looking', 'repair', 'clear-member', 'headquarters-remove', 'undo-last']);
 
 export function needsConfirmation(i: any): boolean {
     if (confirmed.has(i)) return false;
     if (i.isChatInputCommand()) {
         const action = i.options.getSubcommand(false);
-        return (i.commandName === 'funds' && ['set-balance', 'undo-last'].includes(action)) || (i.commandName === 'atlas' && action === 'unlink') ||
+        return (i.commandName === 'funds' && ['set-balance', 'undo-last'].includes(action)) ||
             (i.commandName === 'intel' && ['catchall-clear', 'refresh', 'repair-reporters', 'backfill'].includes(action)) || (i.commandName === 'contact' && ['setup', 'repair'].includes(action)) ||
             (i.commandName === 'alliance' && action === 'archive-category') || action === 'retire-left' || (i.commandName === 'duty' && action === 'remove') || (['roster'].includes(i.commandName) && action === 'status');
     }
@@ -54,7 +54,7 @@ export function friendlyError(error: unknown): string {
     const text = error instanceof Error ? error.message : '';
     const tier = /^(BASELINE|LEVEL_[1-4]|ADMIN) or Discord Administrator permission (?:is required|required)\.?$/.exec(text);
     if(tier) return permissionDenied(tier[1] as any);
-    if(/^(?:This optional module|Atlas module|Supply|Trailmarks|Applications) (?:is|are) disabled\.?$/.test(text)) return text.replace('module', 'feature').replace(/\.$/, '') + '. Ask an administrator to review /server setup → Optional Features and the relevant system settings.';
+    if(/^(?:This optional module|Supply|Trailmarks|Applications) (?:is|are) disabled\.?$/.test(text)) return text.replace('module', 'feature').replace(/\.$/, '') + '. Ask an administrator to review /server setup → Optional Features and the relevant system settings.';
     if(/^item(?:_[1-4])? and (?:quantity|quota)(?:_[1-4])? must be supplied together\.$/.test(text)) return 'Supply both fields in each item/quantity or item/quota pair. Leave both blank to omit an optional pair.';
     if(['Member permission or Discord Administrator is required.','Advanced Member permission or Discord Administrator is required.'].includes(text))return text;
     if (/^(A selected role already belongs to another permission level|Trailmarks are not enabled|Intelligence is not enabled|Duty role creation has an uncertain outcome|A managed duty role was deleted)/.test(text) && text.length <= 1900) return text;

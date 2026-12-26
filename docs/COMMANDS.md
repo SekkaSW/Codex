@@ -6,6 +6,8 @@ Native slash arguments supersede the earlier mandatory dashboard-first plan. Use
 
 Permissions: BASELINE = Recruit, LEVEL_1 = Member, LEVEL_2 = Advanced Member, LEVEL_3 = Advisors, LEVEL_4 = Leader. Fresh authorization, record ownership, minimum rank and snapshotted ballot rules still apply. Autocomplete does not grant permission.
 
+This guide describes the Discord-only release with migration 015. Atlas commands and map inputs are removed. Trailmarks start off for new setups; existing servers retain their saved setting. When disabled, Trailmark and dependent Patrol actions are unavailable, except `/trailmark leave` for cleanup. Intelligence, Contacts and bridges remain available when Intelligence is enabled. `/intel report` is shown in help only with Trailmarks off; `/intel set-hq` is available only with Trailmarks on. Discord's global command menu can still show optional commands, whose handlers enforce the current server setting.
+
 ## Direct examples
 
 - /supply log assignment:<order> item:<item> quantity:3 item_2:<second item> quantity_2:2 — atomic item contribution. Omit member to credit yourself; crediting someone else requires Advisors.
@@ -15,6 +17,7 @@ Permissions: BASELINE = Recruit, LEVEL_1 = Member, LEVEL_2 = Advanced Member, LE
 - /vote open format:binary question:Proceed? — immediate Yes/No/Abstain ballot.
 - /briefing send audience:individual recipient:@Member kind:ic — dispatch form. Collect via Check My Briefing or /organization briefing.
 - /trailmark report type:Incident — run inside your active Trailmark conversation.
+- /intel report — with Trailmarks off, opens a direct report form for ACTIVE organization members with BASELINE access. Enter a title, optional location, summary, details and follow-up. No HQ visit is required.
 
 ## Registered contract
 
@@ -40,18 +43,12 @@ Permissions: BASELINE = Recruit, LEVEL_1 = Member, LEVEL_2 = Advanced Member, LE
 | /trailmark list |  | BASELINE |
 | /trailmark sessions |  | LEVEL_3 |
 | /trailmark report | `type!`, `contact` (autocomplete), `contact_2` (autocomplete), `contact_3` (autocomplete), `participant`, `participant_2`, `participant_3` | BASELINE |
-| /trailmark create | `name!`, `assignment!` (autocomplete), `location_description!`, `screenshot`, `atlas_location_id` | LEVEL_3 |
-| /trailmark edit | `trailmark!` (autocomplete), `name`, `assignment` (autocomplete), `location_description`, `screenshot`, `clear_screenshot`, `atlas_location_id`, `clear_atlas`, `pinned`, `patrol_primary` (autocomplete), `clear_patrol_primary` | LEVEL_3 |
+| /trailmark create | `name!`, `assignment!` (autocomplete), `location_description!`, `screenshot` | LEVEL_3 |
+| /trailmark edit | `trailmark!` (autocomplete), `name`, `assignment` (autocomplete), `location_description`, `screenshot`, `clear_screenshot`, `pinned`, `patrol_primary` (autocomplete), `clear_patrol_primary` | LEVEL_3 |
 | /trailmark deactivate | `trailmark!` (autocomplete) | LEVEL_3 |
-| /trailmark set-atlas | `trailmark!` (autocomplete), `atlas_location_id!` | LEVEL_3 |
-| /trailmark clear-atlas | `trailmark!` (autocomplete) | LEVEL_3 |
 | /trailmark hq |  | LEVEL_3 |
 | /trailmark repair |  | LEVEL_3 |
 | /trailmark configure |  | LEVEL_3 |
-| /atlas link |  | BASELINE |
-| /atlas panel |  | BASELINE |
-| /atlas unlink |  | BASELINE |
-| /atlas status |  | BASELINE |
 | /roster export |  | LEVEL_3 |
 | /roster panel |  | LEVEL_3 |
 | /roster info | `member` | LEVEL_3 |
@@ -79,7 +76,8 @@ Permissions: BASELINE = Recruit, LEVEL_1 = Member, LEVEL_2 = Advanced Member, LE
 | /funds undo-last |  | LEVEL_2 |
 | /funds monthly | `year!`, `month!` | ANY |
 | /funds panel |  | ANY |
-| /intel set-hq | `trailmark!` (autocomplete) | LEVEL_3 |
+| /intel report | Opens a structured report form; no slash options | BASELINE and ACTIVE member; Trailmarks off |
+| /intel set-hq | `trailmark!` (autocomplete) | LEVEL_3; Trailmarks on |
 | /intel topic-add | `name!`, `keywords!`, `channel` | LEVEL_3 |
 | /intel topic-edit | `topic!` (autocomplete), `keywords!`, `append` | LEVEL_3 |
 | /intel topic-list |  | LEVEL_3 |
@@ -227,9 +225,11 @@ Permissions: BASELINE = Recruit, LEVEL_1 = Member, LEVEL_2 = Advanced Member, LE
 
 Reference add/view require Advisors; Leader-labeled references require Leader. Supply management and other-member credits require Advisors. Briefing access remains Member+. Contact individual/group creation requires Member; Contact administration and member administration remain Advisors. Alliance keeps its reciprocal bridge contract. Native historical Intel backfill scans persisted records, not unrecognized legacy Discord messages. Old scalar Supply and shared reference records remain available separately. See DEPLOYMENT.md before migration/registration.
 
+Direct reports use the existing canonical Intelligence pipeline, topics/catch-all, Contact links, receipts and authorized cross-server bridges. The configured case-insensitive confidentiality marker still blocks transfer. With Trailmarks off, `/intel deliver` lets the author/reporter or Advisors publish saved reports without an HQ session; it does not allow ordinary members to deliver other authors' reports. With Trailmarks on, the original HQ-session flow remains.
 
-## Wording audit — 2026-09-20
 
-Current registration contains 25 trees and 202 operations with a configured organization root, counting aliases separately. [The complete inventory](COMMAND_WORDING_INVENTORY.json) records ordered inputs and current display copy. Permission constants in this technical table map to the human labels above; no authorization policy changed. Panel access depends on available actions, not a blanket root-level permission. Native /reference add and view require Advisors; legacy shared-reference get/list are separate. Supply refresh and mentorship requests require Advisors. /help is discovery, not an Administrator-only command.
+## Historical wording audit — 2026-09-20
+
+That audit covered 25 trees and 202 operations with a configured organization root, counting aliases separately. The current Discord-only registration contains 24 trees and 197 operations. [The complete inventory](COMMAND_WORDING_INVENTORY.json) records current ordered inputs and display copy. Permission constants in this technical table map to the human labels above. Panel access depends on available actions, not a blanket root-level permission. Native /reference add and view require Advisors; legacy shared-reference get/list are separate. Supply refresh and mentorship requests require Advisors. /help is discovery, not an Administrator-only command.
 
 /supply log requires each chosen item and its quantity together; omit both fields of optional pairs. /funds refresh-summary updates the existing summary rather than moving it. /intel backfill examines saved reports only, and /intel catchall-clear restores the default destination rather than disabling capture. /patrol suggest returns route ideas without creating a saved assignment. /organization sync-assignment-roles uses existing roles; note only appends. The native command root in examples means your actual configured command.
