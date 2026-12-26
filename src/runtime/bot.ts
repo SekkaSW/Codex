@@ -8,7 +8,7 @@ import { autocompleteNative } from './nativeAutocomplete.js';
 import { handleSupply, autocompleteSupply } from './supply.js';
 import { prepareFeatureChange } from './featureLifecycle.js';
 import { requireFeature, backgroundFeatures, disabledAction } from './features.js';
-import { Client, Events, GatewayIntentBits, PermissionFlagsBits } from 'discord.js';
+import { Client, Events, GatewayIntentBits, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import type { ServerConfig } from '../domain.js';
 import { configuredResources, repairResources, type Registry } from '../resources.js';
 import { DiscordProvisioner } from './discordProvisioner.js';
@@ -31,7 +31,7 @@ import {DiscordDurablePublisher} from './intelligenceDiscord.js';
 import {FundsService} from '../services.js';
 import {handleOptional,type OptionalRepositories} from './handlers/optional.js';
 import { openPanel, handlePanel } from './panels.js';
-import { askConfirmation, needsConfirmation, handleConfirmation, friendlyError, redactedDiagnostic } from './confirmation.js';
+import { askConfirmation, needsConfirmation, handleConfirmation, friendlyError, redactedDiagnostic, interactionDiagnostic } from './confirmation.js';
 import { browse } from './browse.js';
 export interface RuntimeRepositories extends Registry, SetupStore, FundsRepositories, DutyRepositories, MemberRepositories,FieldRepositories,IntelligenceRepositories,BridgeRepositories,WorkflowRepositories,OptionalRepositories {
 }
@@ -113,7 +113,7 @@ export function createBot(repositories: RuntimeRepositories): Client {
         const setupSelection = i.isAnySelectMenu() && /^setup:\d+:refine-(role|tier)$/.test(i.customId);
         if (pending.has(key) && !setupSelection) {
             if (i.isRepliable())
-                void i.reply({ content: 'A Codex operation is still running for this server. Retry when it finishes.', ephemeral: true }).catch(error => console.error(redactedDiagnostic(error)));
+                void i.reply({ content: 'A Codex operation is still running for this server. Retry when it finishes.', flags: MessageFlags.Ephemeral }).catch(error => console.error(interactionDiagnostic(error, i, 'interaction-error-response')));
             return;
         }
         const acknowledgement = setupSelection ? i.deferUpdate() : Promise.resolve();
@@ -134,23 +134,23 @@ export function createBot(repositories: RuntimeRepositories): Client {
             }
             catch (logError) {
                 console.error('Codex log delivery failed', redactedDiagnostic(logError));
-                await i.followUp({ content: 'Codex responded to your interaction, but its activity-log notice could not be delivered. Your response above describes whether anything was saved. An administrator should check its stored destination and bot permissions.', ephemeral: true });
+                await i.followUp({ content: 'Codex responded to your interaction, but its activity-log notice could not be delivered. Your response above describes whether anything was saved. An administrator should check its stored destination and bot permissions.', flags: MessageFlags.Ephemeral });
             }
         }).catch(async (error) => {
-            console.error(redactedDiagnostic(error));
+            console.error(interactionDiagnostic(error, i, 'interaction-route'));
             if (!i.isRepliable())
                 return;
-            const payload = { content: friendlyError(error), components: [{ type: 1 as const, components: [{ type: 2 as const, style: 2 as const, label: 'Open Help', custom_id: `ux:${i.user.id}:help` }] }], ephemeral: true, allowedMentions: { parse: [] as never[] } };
+            const payload = { content: friendlyError(error), components: [{ type: 1 as const, components: [{ type: 2 as const, style: 2 as const, label: 'Open Help', custom_id: `ux:${i.user.id}:help` }] }], allowedMentions: { parse: [] as never[] } };
             try {
                 if (i.deferred)
                     await i.editReply(payload);
                 else if (i.replied)
-                    await i.followUp(payload);
+                    await i.followUp({ ...payload, flags: MessageFlags.Ephemeral });
                 else
-                    await i.reply(payload);
+                    await i.reply({ ...payload, flags: MessageFlags.Ephemeral });
             }
             catch (replyError) {
-                console.error(redactedDiagnostic(replyError));
+                console.error(interactionDiagnostic(replyError, i, 'interaction-error-response'));
             }
         });
         pending.set(key, run);
@@ -189,16 +189,16 @@ export async function route(i: any, wizard: SetupWizard, repositories: RuntimeRe
         return;
     }
     if (!i.isChatInputCommand())
-        { if (i.isButton() || i.isAnySelectMenu() || i.isModalSubmit()) await i.reply({ content: 'This panel is no longer supported. Open /help for a fresh panel.', ephemeral: true }); return; }
+        { if (i.isButton() || i.isAnySelectMenu() || i.isModalSubmit()) await i.reply({ content: 'This panel is no longer supported. Open /help for a fresh panel.', flags: MessageFlags.Ephemeral }); return; }
     if (i.commandName === 'ping') {
-        await i.reply({ content: 'Codex is ready.', ephemeral: true });
+        await i.reply({ content: 'Codex is ready.', flags: MessageFlags.Ephemeral });
         return;
     }
     if (i.commandName === 'server') {
         if (!i.memberPermissions?.has(PermissionFlagsBits.Administrator))
             throw new Error('Discord Administrator permission required');
         if (wizard instanceof MessageSetupWizard) { await wizard.startInteraction(i); return; }
-        await i.deferReply({ ephemeral: true });
+        await i.deferReply({ flags: MessageFlags.Ephemeral });
         const payload = await wizard.start(i.guildId, i.user.id);
         delete payload.ephemeral;
         await i.editReply(payload);

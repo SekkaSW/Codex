@@ -23,7 +23,7 @@ export function fixture(existing = false) {
     const roles = new Map(Array.from({ length: 120 }, (_, n) => [String(100 + n), { id: String(100 + n), name: `Role ${n}`, editable: true, managed: false, permissions: { bitfield: 0n } }]));
     const receipts = new Map<string, any>();
     const sent: any[] = [];
-    const channel: any = { id: 'channel', type: 0, permissionsFor: () => ({ has: () => false }), async send(p: any) { assert.ok((p.content?.length ?? 0) <= 2000); assert.ok((p.components?.length ?? 0) <= 5); for (const r of p.components ?? []) {
+    const channel: any = { id: 'channel', guildId: 'g', type: 0, permissionsFor: () => ({ has: () => false }), async send(p: any) { assert.ok((p.content?.length ?? 0) <= 2000); assert.ok((p.components?.length ?? 0) <= 5); for (const r of p.components ?? []) {
             assert.ok(r.components.length <= 5);
             for (const x of r.components)
                 if (x.options) {

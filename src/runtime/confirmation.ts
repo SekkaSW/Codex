@@ -66,9 +66,52 @@ export function friendlyError(error: unknown): string {
     return 'Codex could not complete this action. Open a fresh panel with /help and try again. If it continues, ask an administrator to check the bot logs.';
 }
 
+const knownDiscordCodes = new Set([
+    'InteractionAlreadyReplied', 'InteractionNotReplied', 'ClientNotReady',
+    'GuildChannelResolve', 'GuildUncachedMe', 'ChannelNotCached',
+]);
+const knownErrorReasons = new Map([
+    ['Use Codex inside a server', 'GUILD_CONTEXT_REQUIRED'],
+    ['Use setup inside a server', 'SETUP_CONTEXT_REQUIRED'],
+    ['Discord Administrator permission required', 'ADMIN_PERMISSION_REQUIRED'],
+    ['Setup could not verify Message Content Intent. Check Discord connectivity and Developer Portal → Bot → Privileged Gateway Intents, then run /server setup again.', 'SETUP_INTENT_CHECK_FAILED'],
+    ['Setup message replies require Message Content Intent. Enable it in Discord Developer Portal → Bot → Privileged Gateway Intents, then restart Codex and run /server setup.', 'SETUP_MESSAGE_CONTENT_REQUIRED'],
+]);
+
+/** Diagnostics must not trigger a failing Discord getter while reporting another failure. */
+function diagnosticProperty(value: unknown, key: string): unknown {
+    try { return value !== null && typeof value === 'object' ? Reflect.get(value, key) : undefined; }
+    catch { return undefined; }
+}
+
 /** Keep failure categories/codes in logs without printing SQL payloads, tokens or private text. */
-export function redactedDiagnostic(error: unknown): { category: string; code?: string } {
-    const e = error as { name?: unknown; code?: unknown } | null;
-    const code = typeof e?.code === 'string' || typeof e?.code === 'number' ? String(e.code) : undefined;
-    return { category: error instanceof TypeError ? 'TypeError' : error instanceof Error ? 'Error' : 'Unknown failure', ...(code && /^[A-Z0-9_]{1,20}$/.test(code) ? { code } : {}) };
+export function redactedDiagnostic(error: unknown): { category: string; code?: string; reason?: string } {
+    const value = diagnosticProperty(error, 'code');
+    const code = typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
+    const message = error instanceof Error ? diagnosticProperty(error, 'message') : undefined;
+    const reason = typeof message === 'string' ? knownErrorReasons.get(message) : undefined;
+    return {
+        category: error instanceof TypeError ? 'TypeError' : error instanceof Error ? 'Error' : 'Unknown failure',
+        ...(code && (/^[A-Z0-9_]{1,20}$/.test(code) || knownDiscordCodes.has(code)) ? { code } : {}),
+        ...(reason ? { reason } : {}),
+    };
+}
+
+type InteractionDiagnosticStage = 'interaction-route' | 'interaction-error-response';
+type InteractionDiagnosticKind = 'ping' | 'command' | 'component' | 'autocomplete' | 'modal' | 'unknown';
+const interactionKinds: Readonly<Record<number, InteractionDiagnosticKind>> = {
+    1: 'ping', 2: 'command', 3: 'component', 4: 'autocomplete', 5: 'modal',
+};
+
+/** Log structural context only; identifiers, user inputs and arbitrary error text stay private. */
+export function interactionDiagnostic(error: unknown, interaction: unknown, stage: InteractionDiagnosticStage) {
+    const type = diagnosticProperty(interaction, 'type');
+    return {
+        ...redactedDiagnostic(error),
+        stage: stage === 'interaction-error-response' ? 'interaction-error-response' : 'interaction-route',
+        kind: typeof type === 'number' ? interactionKinds[type] ?? 'unknown' : 'unknown',
+        hasGuildId: Boolean(diagnosticProperty(interaction, 'guildId')),
+        hasGuild: Boolean(diagnosticProperty(interaction, 'guild')),
+        hasChannel: Boolean(diagnosticProperty(interaction, 'channel')),
+    };
 }

@@ -1,5 +1,5 @@
 import { commandNameQuestion } from './userCopy.js';
-import { ApplicationFlagsBitField, ChannelType, GatewayIntentBits, PermissionFlagsBits } from 'discord.js';
+import { ApplicationFlagsBitField, ChannelType, GatewayIntentBits, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import type { StoredSetupDraft } from '../setup.js';
 import { refinementText, setupTextLimit } from './setupRefinement.js';
 import { SetupWizard } from './setupWizard.js';
@@ -8,6 +8,14 @@ import { friendlyError } from './confirmation.js';
 
 type Binding = NonNullable<StoredSetupDraft['messageConversation']>;
 const safe = { parse: [] };
+const contextErrors = {
+    SETUP_NO_GUILD: 'Setup needs a server text channel. Open the server where Codex is installed and run /server setup there.',
+    SETUP_GUILD_ACCESS: 'Setup could not access this server. Check that Codex is installed in this server, then run /server setup again.',
+    SETUP_CHANNEL_ACCESS: 'Setup could not access the channel where this command was used. Check that Codex can view and send messages in that server text channel, then run /server setup there.',
+};
+function contextError(code: keyof typeof contextErrors): Error & { code: string } {
+    return Object.assign(new Error(contextErrors[code]), { code });
+}
 export function currentSetupText(d: StoredSetupDraft): string | undefined {
     if (d.editor?.refinement) return refinementText(d);
     const e = d.editor!, g = e.conversation, c = d.organization!;
@@ -54,16 +62,29 @@ export class MessageSetupWizard extends SetupWizard {
         }
     }
     async startInteraction(i: any): Promise<void> {
-        if (!i.guildId || !i.guild) throw new Error('Use setup inside a server');
-        if (!i.deferred && !i.replied) await i.deferReply({ ephemeral: true });
-        await this.admin(i.guild, i.user.id);
+        if (!i.guildId) throw contextError('SETUP_NO_GUILD');
+        if (!i.deferred && !i.replied) await i.deferReply({ flags: MessageFlags.Ephemeral });
+        // Discord's interaction guild/channel getters read only their caches. A cache miss
+        // is not evidence that a server command was used outside a server.
+        let guild: any;
+        try { guild = i.guild ?? await i.client.guilds.fetch(i.guildId); }
+        catch { throw contextError('SETUP_GUILD_ACCESS'); }
+        if (!guild || guild.id !== i.guildId) throw contextError('SETUP_GUILD_ACCESS');
+        await this.admin(guild, i.user.id);
+        if (!i.channelId) throw contextError('SETUP_CHANNEL_ACCESS');
+        let invocationChannel: any;
+        try { invocationChannel = i.channel ?? await guild.channels.fetch(i.channelId); }
+        catch { throw contextError('SETUP_CHANNEL_ACCESS'); }
+        if (!invocationChannel || invocationChannel.id !== i.channelId || invocationChannel.guildId !== guild.id ||
+            typeof invocationChannel.send !== 'function') throw contextError('SETUP_CHANNEL_ACCESS');
         await this.intent(i.client);
         const payload = await super.start(i.guildId, i.user.id);
         const d = (await this.store.loadSetupDraft(i.guildId))!;
         this.active.delete(d.guildId);
         let channel: any;
         if (d.messageConversation) {
-            channel = await i.guild.channels.fetch(d.messageConversation.channelId).catch(() => null);
+            channel = await guild.channels.fetch(d.messageConversation.channelId).catch(() => null);
+            if (channel?.id !== d.messageConversation.channelId || channel?.guildId !== guild.id) channel = null;
             if (d.messageConversation.privateThread && channel?.type !== ChannelType.PrivateThread) channel = null;
             if (channel?.archived) { try { await channel.setArchived(false); } catch { channel = null; } }
             if (channel && d.messageConversation.privateThread) { try { await channel.members.add(d.ownerId); } catch { channel = null; } }
@@ -73,8 +94,8 @@ export class MessageSetupWizard extends SetupWizard {
             d.messageConversation = { channelId: i.channelId, privateThread: false, threadAttempted: true };
             // Record the attempt before calling Discord. Uncertain creation is never blindly retried.
             await this.save(d);
-            channel = i.channel;
-            const me = await i.guild.members.fetchMe();
+            channel = invocationChannel;
+            const me = await guild.members.fetchMe();
             if (!attempted && channel?.type === ChannelType.GuildText &&
                 channel.permissionsFor(me)?.has([PermissionFlagsBits.CreatePrivateThreads, PermissionFlagsBits.SendMessagesInThreads])) {
                 let thread: any;
@@ -86,7 +107,7 @@ export class MessageSetupWizard extends SetupWizard {
                     await this.save(d);
                 } catch {
                     if (thread) await thread.setArchived(true).catch(() => undefined);
-                    channel = i.channel;
+                    channel = invocationChannel;
                     d.messageConversation = { channelId: i.channelId, privateThread: false, threadAttempted: true };
                     await this.save(d);
                 }
