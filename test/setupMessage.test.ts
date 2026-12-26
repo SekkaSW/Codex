@@ -12,7 +12,7 @@ function fixture(privateThread = false) {
     let draft: StoredSetupDraft | undefined, seq = 1000n, admin = true, intent = true, applied = 0, provisioned = 0, threads = 0, failSend = false;
     const sent: any[] = [], channels = new Map<string, any>();
     function channel(id: string, type: number): any {
-        const c: any = { id, type, archived: false, members: { async add() {} }, async setArchived(v: boolean) { c.archived = v; }, permissionsFor: () => ({ has: () => privateThread }),
+        const c: any = { id, guildId: 'g', type, archived: false, members: { async add() {} }, async setArchived(v: boolean) { c.archived = v; }, permissionsFor: () => ({ has: () => privateThread }),
             threads: { async create(options: any) { assert.equal(options.type, ChannelType.PrivateThread); assert.equal(options.invitable, false); threads++; return channel('thread', ChannelType.PrivateThread); } },
             async send(p: any) { if (failSend) throw new Error('Discord send unavailable'); assert.ok((p.content?.length ?? 0) <= 2000); assert.ok((p.components?.length ?? 0) <= 5); const m = { id: String(++seq), channelId: id, ...p }; sent.push(m); return m; } };
         channels.set(id, c); return c;
